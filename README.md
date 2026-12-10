@@ -1,0 +1,44 @@
+# Cowrite
+
+Monorepo com pnpm workspaces + Turborepo.
+
+```
+.
+├── web/            # front: Vite + React + TS + Tailwind + TanStack Router + RHF + Zod
+├── contracts/      # schemas Zod / DTOs compartilhados entre web e server
+└── server/
+    ├── api/        # Node + Fastify + TS + Zod + Drizzle (Postgres)
+    └── ai/         # (futuro) serviço de IA em Python, fora do workspace do pnpm
+```
+
+## Setup
+
+```bash
+corepack enable pnpm
+pnpm install
+pnpm db:up           # sobe o Postgres via docker compose
+pnpm dev             # sobe web (5173) e api (3333)
+```
+
+Variáveis de ambiente: copie `server/api/.env.example` e `web/.env.example` para `.env`.
+
+## Scripts
+
+| Comando          | O que faz                 |
+| ---------------- | ------------------------- |
+| `pnpm dev`       | todos os apps em modo dev |
+| `pnpm dev:web`   | só o front                |
+| `pnpm dev:api`   | só a API                  |
+| `pnpm build`     | build de tudo             |
+| `pnpm typecheck` | checagem de tipos de tudo |
+
+Docs da API (Swagger + Scalar): http://localhost:3333/docs
+
+Banco (rodar em `server/api`): `pnpm db:generate`, `pnpm db:migrate`, `pnpm db:push`, `pnpm db:studio`.
+
+## Serviço de IA (futuro)
+
+Vai morar em `server/ai/` e ter seu próprio gerenciador (ex.: `uv`). Como não tem
+`package.json`, o pnpm ignora a pasta. Para compartilhar contratos com o Python,
+dá para gerar JSON Schema a partir dos schemas Zod (`z.toJSONSchema`) e gerar os
+modelos Pydantic a partir dele.

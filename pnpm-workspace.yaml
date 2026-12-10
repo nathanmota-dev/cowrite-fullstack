@@ -1,0 +1,10 @@
+# Apenas pacotes JS/TS entram no workspace do pnpm.
+# Serviços em outras linguagens (ex.: server/ai em Python) ficam em server/
+# mas não têm package.json, então o pnpm os ignora naturalmente.
+packages:
+  - web
+  - contracts
+  - server/*
+allowBuilds:
+  "@biomejs/biome": true
+  esbuild: true

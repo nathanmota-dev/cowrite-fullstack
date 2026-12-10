@@ -1,0 +1,25 @@
+{
+  "name": "cowrite",
+  "private": true,
+  "packageManager": "pnpm@12.28.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "check": "turbo run lint typecheck test build",
+    "lint:fix": "biome check --write .",
+    "dev:web": "turbo run dev --filter=@cowrite/web",
+    "dev:api": "turbo run dev --filter=@cowrite/api",
+    "db:up": "docker compose up -d postgres",
+    "db:down": "docker compose down"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.10",
+    "turbo": "^2.11.14"
+  }
+}
