@@ -3,9 +3,15 @@ import { defineConfig } from 'vitest/config'
 export default defineConfig({
   test: {
     environment: 'node',
+    globalSetup: ['./src/test/global-setup.ts'],
+    // The test files share one database: run them one at a time.
+    fileParallelism: false,
     env: {
       NODE_ENV: 'test',
       DATABASE_URL: 'postgres://cowrite:cowrite@localhost:5432/cowrite_test',
+      BETTER_AUTH_SECRET: 'test-secret-with-at-least-32-characters!',
+      BETTER_AUTH_URL: 'http://localhost:3333',
+      WEB_URL: 'http://localhost:5173',
     },
   },
 })

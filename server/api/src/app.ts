@@ -5,6 +5,7 @@ import {
   validatorCompiler,
   type ZodTypeProvider,
 } from 'fastify-type-provider-zod'
+import { FAuthRoutes } from './auth/auth-routes'
 import { FRegisterDocs } from './common/docs/register-docs'
 import { FErrorHandler, FNotFoundHandler } from './common/errors/error-handler'
 import { VEnv } from './config/env'
@@ -18,8 +19,14 @@ export function FBuildApp(VOptions: FastifyServerOptions = { logger: VEnv.NODE_E
   VApp.setErrorHandler(FErrorHandler)
   VApp.setNotFoundHandler(FNotFoundHandler)
 
-  VApp.register(cors, { origin: VEnv.CORS_ORIGIN })
+  VApp.register(cors, {
+    origin: VEnv.WEB_URL,
+    // The session cookie travels with the requests of the web app.
+    credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  })
   VApp.register(FRegisterDocs)
+  VApp.register(FAuthRoutes)
   VApp.register(FHealthRoutes)
 
   return VApp

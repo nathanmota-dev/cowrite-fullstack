@@ -1,0 +1,48 @@
+import type { FastifyInstance, LightMyRequestResponse } from 'fastify'
+import { expect, vi } from 'vitest'
+import type { IEmail } from '../lib/email/send-email'
+import { FSendEmail } from '../lib/email/send-email'
+
+export const VWebOrigin = 'http://localhost:5173'
+
+/**
+ * Waits for the next email sent to `VTo` (the auth callbacks send without awaiting) and
+ * returns it with the link it carries, as a path ready for `inject`.
+ */
+export async function FWaitForEmail(VTo: string, VSubject: RegExp) {
+  const FSendEmailMock = vi.mocked(FSendEmail)
+  const VEmail = await vi.waitFor(() => {
+    const VFound = FSendEmailMock.mock.calls
+      .map(([VCall]) => VCall as IEmail)
+      .findLast((VCall) => VCall.to === VTo && VSubject.test(VCall.subject))
+    expect(VFound).toBeDefined()
+    return VFound as IEmail
+  })
+  const VMatch = VEmail.text.match(/https?:\/\/\S+/)
+  if (!VMatch) throw new Error(`No link in the email to ${VTo}`)
+  const VUrl = new URL(VMatch[0])
+  return { email: VEmail, url: VUrl, path: `${VUrl.pathname}${VUrl.search}` }
+}
+
+/**
+ * Turns the `set-cookie` headers of a response into a `cookie` request header.
+ */
+export function FCookieHeader(VResponse: LightMyRequestResponse): string {
+  return VResponse.cookies
+    .filter((VCookie) => VCookie.value !== '' && VCookie.maxAge !== 0)
+    .map((VCookie) => `${VCookie.name}=${VCookie.value}`)
+    .join('; ')
+}
+
+export function FPostJson(VApp: FastifyInstance, VUrl: string, VPayload: object, VCookie?: string) {
+  return VApp.inject({
+    method: 'POST',
+    url: VUrl,
+    payload: VPayload,
+    headers: { origin: VWebOrigin, ...(VCookie ? { cookie: VCookie } : {}) },
+  })
+}
+
+export function FGetSession(VApp: FastifyInstance, VCookie: string) {
+  return VApp.inject({ method: 'GET', url: '/api/auth/get-session', headers: { cookie: VCookie } })
+}
