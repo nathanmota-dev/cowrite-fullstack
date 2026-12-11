@@ -1,8 +1,9 @@
 import { VAuthClient } from '@/lib/auth-client'
+import { FAfterSignInUrl } from './after-sign-in'
 
-/** Where the confirmation link lands: the API confirms, signs in, and sends the person home. */
+/** Where the confirmation link lands: the API confirms, signs in, and sends the person there. */
 export function FVerificationCallbackUrl(): string {
-  return `${window.location.origin}/`
+  return FAfterSignInUrl()
 }
 
 /**

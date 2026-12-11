@@ -100,11 +100,12 @@ Rotas do Better Auth em `/api/auth/*`, servidas pela API. Elas respondem e se do
 - **Esqueci a senha:** link por email; redefinir derruba todas as sessões do usuário.
 - **Nome opcional:** vazio quando não informado. Uma rota de perfil futura deixa mudar.
 - **Emails:** Resend. Sem `RESEND_API_KEY`, a API só loga o email com o link (dev). Em dev o remetente é `onboarding@resend.dev`, que só entrega no email da conta Resend; produção precisa de domínio verificado.
-- **Páginas do front:** os links dos emails voltam para o front pela `callbackURL` (ou `redirectTo`) que ele manda: `/auth/verify-email` (resultado da confirmação), `/auth/reset-password` (recebe `?token=`) e `/auth/login` (recebe `?error=` quando um magic link falha, e mostra o erro ali mesmo). A origem precisa estar em `WEB_URL`.
+- **Páginas do front:** os links dos emails voltam para o front pela `callbackURL` (ou `redirectTo`) que ele manda: `/home` (confirmação de email e magic link, já com a sessão), `/auth/reset-password` (recebe `?token=`) e `/auth/login` (recebe `?error=` quando um magic link falha, e mostra o erro ali mesmo). A origem precisa estar em `WEB_URL`.
 - **Tela de login (`/auth/login`):** email e senha por padrão; um botão troca para magic link (só o email) e, depois do envio, a tela pede para conferir o email, com reenvio liberado a cada 30 s. Tem link para o cadastro.
-- **Tela de cadastro (`/auth/register`):** nome (opcional), email e senha (8 a 128 caracteres, os limites da API). Depois do envio, a tela pede para confirmar o email, com reenvio; o link de confirmação entra e volta para `/`. Como a API responde igual para email já cadastrado, a tela também não diferencia.
+- **Tela de cadastro (`/auth/register`):** nome (opcional), email e senha (8 a 128 caracteres, os limites da API). Depois do envio, a tela pede para confirmar o email, com reenvio; o link de confirmação entra e leva para `/home`. Como a API responde igual para email já cadastrado, a tela também não diferencia.
 - **Formulários:** React Hook Form com os schemas Zod do `contracts` (`VSignInRequestSchema`, `VMagicLinkRequestSchema`, `VSignUpRequestSchema`). Erro de validação aparece embaixo do campo; erro da API (inclusive o `?error=` de um magic link que falhou) aparece num toast.
-- As duas telas ficam sob a rota `/auth`, que monta o layout com o carrossel uma vez só. Quem já tem sessão é mandado para `/`. O front usa o client do Better Auth (`web/src/lib/auth-client.ts`).
+- As duas telas ficam sob a rota `/auth`, que monta o layout com o carrossel uma vez só. Quem já tem sessão é mandado para `/home`. O front usa o client do Better Auth (`web/src/lib/auth-client.ts`).
+- **Depois do login:** senha, magic link e confirmação de email levam para `/home` (`VAfterSignInPath`). `/home` exige sessão e, sem ela, manda para `/auth/login`; por enquanto só diz "Olá" com o nome (ou o começo do email) e tem o botão de sair.
 
 ### Papel global do usuário
 

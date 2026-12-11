@@ -14,7 +14,7 @@ const VSections = [
 /**
  * Landing page navbar, fixed over the page. Transparent at the top, so the hero background
  * shows through; once the page scrolls it gets the page background and a bottom border. Shows
- * sign in and sign up, or sign out once there is a session.
+ * sign in and sign up, or a way into the app once there is a session.
  */
 export function LandingNavbar() {
   const { data: session } = VAuthClient.useSession()
@@ -43,8 +43,8 @@ export function LandingNavbar() {
         <div className="ml-auto flex items-center gap-2">
           <ThemeToggle />
           {session ? (
-            <Button variant="ghost" onClick={() => VAuthClient.signOut()}>
-              Sair
+            <Button asChild>
+              <Link to="/home">Ir para o app</Link>
             </Button>
           ) : (
             <>

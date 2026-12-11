@@ -8,6 +8,7 @@ import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
 import { VAuthClient } from '@/lib/auth-client'
+import { FAfterSignInUrl, VAfterSignInPath } from './after-sign-in'
 import { FSignInErrorMessage } from './auth-error'
 import { PasswordInput } from './password-input'
 
@@ -26,13 +27,13 @@ export function PasswordLoginForm({ defaultEmail, onEmailChange }: IPasswordLogi
   async function onSubmit(VValues: TSignInRequest) {
     const { error } = await VAuthClient.signIn.email({
       ...VValues,
-      callbackURL: `${window.location.origin}/`,
+      callbackURL: FAfterSignInUrl(),
     })
     if (error) {
       toast.error(FSignInErrorMessage(error.status))
       return
     }
-    await navigate({ to: '/' })
+    await navigate({ to: VAfterSignInPath })
   }
 
   return (

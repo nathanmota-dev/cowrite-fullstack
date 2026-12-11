@@ -41,12 +41,12 @@ describe('PasswordLoginForm', () => {
     expect(VNavigate).not.toHaveBeenCalled()
   })
 
-  it('goes home after signing in', async () => {
+  it('goes to /home after signing in', async () => {
     FSignInMock.mockResolvedValue({ data: {}, error: null } as never)
 
     FFill('ana@example.com', 'correct-horse')
 
-    await waitFor(() => expect(VNavigate).toHaveBeenCalledWith({ to: '/' }))
+    await waitFor(() => expect(VNavigate).toHaveBeenCalledWith({ to: '/home' }))
     expect(FSignInMock).toHaveBeenCalledWith(
       expect.objectContaining({ email: 'ana@example.com', password: 'correct-horse' }),
     )
