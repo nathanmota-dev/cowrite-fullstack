@@ -37,15 +37,15 @@ Keep the name lowercase, concise, and separated with hyphens. Describe the outco
 Use this shape:
 
 ```text
-<type>(<optional-scope>): <imperative subject>
+<type>: <imperative subject>
 ```
 
 Rules:
 
-- Write the entire commit message in lowercase, including the type, scope, and acronyms (for example, `api` and `crud`), with no period at the end.
-- Write the subject in English and limit the entire commit message to six words maximum, counting the type/scope prefix as one word.
+- Write the entire commit message in lowercase, including the type and acronyms (for example, `api` and `crud`), with no period at the end.
+- Write the subject in English and limit the entire commit message to six words maximum, counting the type prefix as one word.
 - Start with a concrete imperative verb such as `add`, `fix`, `update`, `extract`, `optimize`, `remove`, or `restore`.
-- Keep one logical change per commit. Use a scope only when it makes the affected area clearer; the workspace names make good scopes (`web`, `api`, `contracts`).
+- Keep one logical change per commit. Never add a scope: write `feat: add user signup`, not `feat(api): add user signup`.
 - Do not use vague subjects such as `changes`, `adjustments`, or `updates` without saying what changed.
 - Never add `Co-Authored-By` or any AI attribution trailer.
 
@@ -68,12 +68,12 @@ Examples:
 
 ```text
 feat: add user signup
-fix(api): return 404 for deleted users
+fix: return 404 for deleted users
 chore: update drizzle packages
-refactor(web): extract api client
+refactor: extract api client
 perf: cache active sessions
 docs: add agents guide
-test(api): cover error handler
+test: cover error handler
 revert: restore users endpoint
 ```
 
