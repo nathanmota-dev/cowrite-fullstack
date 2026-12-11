@@ -1,0 +1,213 @@
+import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react'
+import { type ReactNode, useCallback, useEffect, useState } from 'react'
+import { Carousel, type CarouselApi, CarouselContent, CarouselItem } from '@/components/ui/carousel'
+import { cn } from '@/lib/utils'
+import { AskDocsDemo } from './ask-docs-demo'
+import { Highlight } from './highlight'
+import { LiveCursorsDemo } from './live-cursors-demo'
+import { SortableBlocksDemo } from './sortable-blocks-demo'
+
+/** Time each slide stays on screen before the next one. */
+const VSlideMs = 7000
+
+interface ISlide {
+  id: string
+  eyebrow: string
+  demo: ReactNode
+  title: (VActive: boolean) => ReactNode
+  description: string
+}
+
+const VSlides: ISlide[] = [
+  {
+    id: 'live',
+    eyebrow: 'Tempo real',
+    demo: <LiveCursorsDemo />,
+    title: (VActive) => (
+      <>
+        Escreva junto,
+        <br />
+        <Highlight active={VActive}>ao mesmo tempo</Highlight>
+      </>
+    ),
+    description:
+      'Cursores, seleções e nomes de quem está no documento, ao vivo. Caiu a conexão? Suas edições esperam e sincronizam quando ela volta.',
+  },
+  {
+    id: 'blocks',
+    eyebrow: 'Blocos',
+    demo: <SortableBlocksDemo />,
+    title: (VActive) => (
+      <>
+        Ideias que mudam
+        <br />
+        de lugar <Highlight active={VActive}>num arrasto</Highlight>
+      </>
+    ),
+    description:
+      'Reorganize seções inteiras e o time vê a nova ordem na hora. Cada versão fica no histórico, pronta para restaurar.',
+  },
+  {
+    id: 'ai',
+    eyebrow: 'IA',
+    demo: <AskDocsDemo />,
+    title: (VActive) => (
+      <>
+        Pergunte aos seus docs,
+        <br />
+        receba a <Highlight active={VActive}>fonte certa</Highlight>
+      </>
+    ),
+    description:
+      'A IA responde com base nos documentos do workspace e cita o bloco de onde tirou cada resposta.',
+  },
+]
+
+/**
+ * Login side panel: a carousel of the product's three ideas, each with a demo the person can
+ * play with. Advances by itself every `VSlideMs`, and pauses while the pointer or focus is on it.
+ */
+export function LoginShowcase() {
+  const [api, setApi] = useState<CarouselApi>()
+  const [selected, setSelected] = useState(0)
+  const [hovered, setHovered] = useState(false)
+  const [focused, setFocused] = useState(false)
+  // Bumped on every resume so the timer and the progress bar start the slide over together.
+  const [cycle, setCycle] = useState(0)
+  const paused = hovered || focused
+
+  useEffect(() => {
+    if (!api) return
+    const onSelect = () => setSelected(api.selectedScrollSnap())
+    onSelect()
+    api.on('select', onSelect)
+    return () => {
+      api.off('select', onSelect)
+    }
+  }, [api])
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `selected` and `cycle` restart the timer on purpose.
+  useEffect(() => {
+    if (!api || paused) return
+    const VTimer = window.setTimeout(() => api.scrollNext(), VSlideMs)
+    return () => window.clearTimeout(VTimer)
+  }, [api, paused, selected, cycle])
+
+  const resume = useCallback(() => setCycle((VCycle) => VCycle + 1), [])
+
+  return (
+    <aside
+      aria-label="Conheça o Cowrite"
+      aria-roledescription="carrossel"
+      className="relative hidden overflow-hidden bg-muted/50 lg:flex lg:flex-col dark:bg-card/40"
+      onPointerEnter={() => setHovered(true)}
+      onPointerLeave={() => {
+        setHovered(false)
+        resume()
+      }}
+      // Only keyboard focus pauses: a clicked or dragged button keeps focus after the pointer leaves.
+      onFocus={(VEvent) => {
+        if (VEvent.target.matches(':focus-visible')) setFocused(true)
+      }}
+      onBlur={(VEvent) => {
+        if (VEvent.currentTarget.contains(VEvent.relatedTarget)) return
+        setFocused(false)
+        resume()
+      }}
+    >
+      <div className="pointer-events-none absolute -top-40 -right-24 size-[520px] rounded-full bg-brand/20 blur-[120px]" />
+      <div className="pointer-events-none absolute -bottom-48 -left-32 size-[420px] rounded-full bg-presence-5/15 blur-[120px]" />
+      <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,var(--border)_1px,transparent_1px),linear-gradient(to_bottom,var(--border)_1px,transparent_1px)] [mask-image:radial-gradient(ellipse_at_top_right,black,transparent_70%)] bg-[size:56px_56px] opacity-50" />
+
+      <Carousel
+        setApi={setApi}
+        // The demos use drag and drop, so the carousel itself is not draggable.
+        opts={{ loop: true, watchDrag: false, duration: 30 }}
+        className="relative flex-1 [&>[data-slot=carousel-content]]:h-full"
+      >
+        <CarouselContent className="h-full">
+          {VSlides.map((VSlide, VIndex) => {
+            const VActive = VIndex === selected
+            return (
+              <CarouselItem
+                key={VSlide.id}
+                aria-label={`${VIndex + 1} de ${VSlides.length}`}
+                aria-hidden={!VActive}
+                inert={!VActive}
+                className="flex h-full flex-col px-12 pt-12 xl:px-16"
+              >
+                <div className="flex min-h-0 flex-1 items-center justify-center">{VSlide.demo}</div>
+                <div
+                  key={VActive ? 'on' : 'off'}
+                  className={cn(
+                    'max-w-lg pb-6',
+                    VActive && 'animate-in duration-700 fade-in slide-in-from-bottom-3',
+                  )}
+                >
+                  <p className="mb-4 font-mono text-[11px] tracking-[0.2em] text-muted-foreground uppercase">
+                    <span className="text-brand">0{VIndex + 1}</span> / 0{VSlides.length} ·{' '}
+                    {VSlide.eyebrow}
+                  </p>
+                  <h2 className="font-heading text-4xl leading-[1.1] font-semibold tracking-tight text-balance xl:text-[2.75rem]">
+                    {VSlide.title(VActive)}
+                  </h2>
+                  <p className="mt-5 max-w-md text-[15px] leading-relaxed text-muted-foreground">
+                    {VSlide.description}
+                  </p>
+                </div>
+              </CarouselItem>
+            )
+          })}
+        </CarouselContent>
+      </Carousel>
+
+      <div className="relative flex items-center gap-3 px-12 pb-10 xl:px-16">
+        <button
+          type="button"
+          aria-label="Slide anterior"
+          onClick={() => api?.scrollPrev()}
+          className="flex size-8 items-center justify-center rounded-full border bg-background/70 text-muted-foreground backdrop-blur transition-colors hover:text-foreground"
+        >
+          <ChevronLeftIcon className="size-4" />
+        </button>
+        <div className="flex items-center gap-1.5">
+          {VSlides.map((VSlide, VIndex) => {
+            const VActive = VIndex === selected
+            return (
+              <button
+                key={VSlide.id}
+                type="button"
+                aria-label={`Ir para o slide ${VIndex + 1}: ${VSlide.eyebrow}`}
+                aria-current={VActive}
+                onClick={() => api?.scrollTo(VIndex)}
+                className={cn(
+                  'relative h-1.5 overflow-hidden rounded-full bg-foreground/15 transition-all duration-500',
+                  VActive ? 'w-10' : 'w-1.5 hover:bg-foreground/30',
+                )}
+              >
+                {VActive && (
+                  <span
+                    key={cycle}
+                    className="absolute inset-0 origin-left animate-slide-progress rounded-full bg-brand"
+                    style={{
+                      animationDuration: `${VSlideMs}ms`,
+                      animationPlayState: paused ? 'paused' : 'running',
+                    }}
+                  />
+                )}
+              </button>
+            )
+          })}
+        </div>
+        <button
+          type="button"
+          aria-label="Próximo slide"
+          onClick={() => api?.scrollNext()}
+          className="flex size-8 items-center justify-center rounded-full border bg-background/70 text-muted-foreground backdrop-blur transition-colors hover:text-foreground"
+        >
+          <ChevronRightIcon className="size-4" />
+        </button>
+      </div>
+    </aside>
+  )
+}

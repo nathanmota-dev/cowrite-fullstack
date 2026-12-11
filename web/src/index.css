@@ -2,11 +2,24 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/geist";
+@import "@fontsource-variable/bricolage-grotesque";
 
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-heading: var(--font-sans);
+  --animate-cursor-drift: cursor-drift 6s ease-in-out infinite;
+  --animate-underline-draw: underline-draw 0.9s cubic-bezier(0.65, 0, 0.35, 1) 0.25s both;
+  --animate-slide-progress: slide-progress linear both;
+  --animate-caret-blink: caret-blink 1s steps(2, start) infinite;
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-presence-1: var(--presence-1);
+  --color-presence-2: var(--presence-2);
+  --color-presence-3: var(--presence-3);
+  --color-presence-4: var(--presence-4);
+  --color-presence-5: var(--presence-5);
+  --color-presence-6: var(--presence-6);
+  --font-heading: "Bricolage Grotesque Variable", var(--font-sans);
   --font-sans: "Geist Variable", sans-serif;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
@@ -49,6 +62,20 @@
 }
 
 :root {
+  /*
+   * Cowrite design system. Neutral surfaces with a slightly cool tint; `primary` stays
+   * monochrome (black on light, white on dark) for main actions. `brand` (indigo) is the only
+   * accent: links, focus and highlights. `presence-*` color the collaborators' cursors and
+   * avatars, in a fixed order.
+   */
+  --brand: oklch(0.55 0.22 275);
+  --brand-foreground: oklch(0.985 0 0);
+  --presence-1: oklch(0.63 0.2 25);
+  --presence-2: oklch(0.7 0.17 60);
+  --presence-3: oklch(0.65 0.17 150);
+  --presence-4: oklch(0.62 0.15 220);
+  --presence-5: oklch(0.58 0.22 290);
+  --presence-6: oklch(0.65 0.21 350);
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -66,7 +93,7 @@
   --destructive: oklch(0.577 0.245 27.325);
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  --ring: var(--brand);
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
@@ -84,9 +111,17 @@
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
+  --brand: oklch(0.7 0.16 275);
+  --brand-foreground: oklch(0.16 0.01 275);
+  --presence-1: oklch(0.72 0.17 25);
+  --presence-2: oklch(0.8 0.15 70);
+  --presence-3: oklch(0.76 0.15 150);
+  --presence-4: oklch(0.74 0.13 220);
+  --presence-5: oklch(0.72 0.17 290);
+  --presence-6: oklch(0.74 0.18 350);
+  --background: oklch(0.15 0.004 275);
   --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
+  --card: oklch(0.19 0.005 275);
   --card-foreground: oklch(0.985 0 0);
   --popover: oklch(0.205 0 0);
   --popover-foreground: oklch(0.985 0 0);
@@ -101,7 +136,7 @@
   --destructive: oklch(0.704 0.191 22.216);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
+  --ring: var(--brand);
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
@@ -125,6 +160,44 @@
     @apply bg-background text-foreground;
   }
   html {
-    @apply font-sans;
+    @apply font-sans antialiased;
+  }
+}
+
+@keyframes cursor-drift {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  33% {
+    transform: translate(14px, -8px);
+  }
+  66% {
+    transform: translate(-10px, 6px);
+  }
+}
+
+/* Hand-drawn underline: the path uses pathLength="1". */
+@keyframes underline-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes slide-progress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes caret-blink {
+  to {
+    visibility: hidden;
   }
 }

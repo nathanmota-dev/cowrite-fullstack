@@ -56,6 +56,7 @@ TypeScript em tudo, com um pacote compartilhado de schemas Zod (`contracts`) par
 | Camada             | Escolha                                   | Por quê                                                                                       |
 | ------------------ | ----------------------------------------- | --------------------------------------------------------------------------------------------- |
 | Front              | React + Vite, TanStack Query, Tiptap      | Tiptap tem binding oficial com Yjs e awareness                                                |
+| UI                 | Tailwind + shadcn/ui (Radix, preset Nova) | Componentes acessíveis copiados para o repo (`web/src/components/ui`), sem lib de UI fechada   |
 | CRDT               | Yjs + y-protocols                         | Padrão de mercado em JS; o protocolo de sync é pequeno o bastante para implementar o servidor |
 | API central        | Fastify + Zod (fastify-type-provider-zod) | Auth, documentos e colaboração como módulos de um processo só                                 |
 | Colaboração        | Módulo da API: `ws` + y-protocols         | Mesma origem da API: o cookie de sessão chega no handshake sem configuração extra             |
@@ -67,6 +68,16 @@ TypeScript em tudo, com um pacote compartilhado de schemas Zod (`contracts`) par
 | Observabilidade    | OpenTelemetry                             | Traces da API, do AI Service e do worker                                                      |
 | Infra local        | Docker Compose                            | Postgres, Redis, MinIO no lugar do R2 e duas instâncias da API                                |
 
+
+### Design system
+
+Os tokens ficam em `web/src/index.css`, como variáveis CSS do shadcn, nos temas claro e escuro:
+
+- **Superfícies neutras**, com um leve tom frio no escuro. O `primary` é monocromático (preto no claro, branco no escuro) e vai na ação principal da tela.
+- **`brand` (índigo) é o único acento:** logo, destaques e anel de foco (`ring`).
+- **`presence-1` a `presence-6`** colorem cursores e avatares de quem está no documento, nessa ordem.
+- **Tema:** `next-themes` com a classe `dark` no `<html>`. Começa pela preferência do sistema; o `ThemeToggle` alterna claro/escuro num clique (sem menu) e a escolha fica no localStorage.
+- **Fontes:** Geist no texto e Bricolage Grotesque nos títulos (`font-heading`). Palavras em destaque num título usam a cor `brand` com um sublinhado desenhado à mão. Ícones: Lucide.
 
 A estrutura de pastas do monorepo está no `README.md`. Pastas planejadas que ainda não existem: `server/worker` (BullMQ: compactação e versões) e `server/ai` (AI Service).
 
@@ -89,7 +100,10 @@ Rotas do Better Auth em `/api/auth/*`, servidas pela API. Elas respondem e se do
 - **Esqueci a senha:** link por email; redefinir derruba todas as sessões do usuário.
 - **Nome opcional:** vazio quando não informado. Uma rota de perfil futura deixa mudar.
 - **Emails:** Resend. Sem `RESEND_API_KEY`, a API só loga o email com o link (dev). Em dev o remetente é `onboarding@resend.dev`, que só entrega no email da conta Resend; produção precisa de domínio verificado.
-- **Páginas do front:** os links dos emails voltam para o front pela `callbackURL` (ou `redirectTo`) que ele manda: `/auth/verify-email` (resultado da confirmação), `/auth/reset-password` (recebe `?token=`) e `/auth/error` (recebe `?error=`). A origem precisa estar em `WEB_URL`.
+- **Páginas do front:** os links dos emails voltam para o front pela `callbackURL` (ou `redirectTo`) que ele manda: `/auth/verify-email` (resultado da confirmação), `/auth/reset-password` (recebe `?token=`) e `/auth/login` (recebe `?error=` quando um magic link falha, e mostra o erro ali mesmo). A origem precisa estar em `WEB_URL`.
+- **Tela de login (`/auth/login`):** email e senha por padrão; um botão troca para magic link (só o email) e, depois do envio, a tela pede para conferir o email, com reenvio liberado a cada 30 s. Tem link para o cadastro.
+- **Tela de cadastro (`/auth/register`):** nome, email e senha (8 a 128 caracteres, os limites da API). Depois do envio, a tela pede para confirmar o email, com reenvio; o link de confirmação entra e volta para `/`. Como a API responde igual para email já cadastrado, a tela também não diferencia.
+- As duas telas ficam sob a rota `/auth`, que monta o layout com o carrossel uma vez só. Quem já tem sessão é mandado para `/`. O front usa o client do Better Auth (`web/src/lib/auth-client.ts`).
 
 ### Papel global do usuário
 
