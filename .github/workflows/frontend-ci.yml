@@ -1,0 +1,96 @@
+name: Frontend CI
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - "web/**"
+      # Schemas Zod compartilhados.
+      - "contracts/**"
+      # Manifests e ferramentas compartilhadas.
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "turbo.json"
+      - "biome.json"
+      - "tsconfig.base.json"
+      - ".github/workflows/frontend-ci.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frontend-ci-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  # @cowrite/web e os pacotes do workspace de que ele depende (contracts).
+  FILTER: "@cowrite/web..."
+
+jobs:
+  checks:
+    name: Audit, lint, typecheck and unit tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout pull request
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Dependency audit (critical blocks, high warns)
+        id: audit
+        continue-on-error: true
+        run: |
+          pnpm audit --audit-level critical --filter "$FILTER"
+          pnpm audit --audit-level high --filter "$FILTER" > /dev/null \
+            || echo "::warning title=Dependency audit::high severity vulnerabilities found; run pnpm audit"
+
+      - name: Lint (Biome)
+        id: lint
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: pnpm exec turbo run lint --filter="$FILTER"
+
+      - name: Typecheck
+        id: typecheck
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: pnpm exec turbo run typecheck --filter="$FILTER"
+
+      - name: Unit and component tests (Vitest)
+        id: test
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: pnpm exec turbo run test --filter="$FILTER"
+
+      - name: Enforce blocking checks
+        if: ${{ !cancelled() }}
+        env:
+          AUDIT: ${{ steps.audit.outcome }}
+          LINT: ${{ steps.lint.outcome }}
+          TYPECHECK: ${{ steps.typecheck.outcome }}
+          TEST: ${{ steps.test.outcome }}
+        run: |
+          failures=()
+          [[ "$AUDIT" == "success" ]] || failures+=("critical dependency audit")
+          [[ "$LINT" == "success" ]] || failures+=("lint")
+          [[ "$TYPECHECK" == "success" ]] || failures+=("typecheck")
+          [[ "$TEST" == "success" ]] || failures+=("unit tests")
+          if (( ${#failures[@]} > 0 )); then
+            printf 'Blocking frontend checks failed: %s\n' "${failures[*]}"
+            exit 1
+          fi

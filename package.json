@@ -16,7 +16,8 @@
     "dev:web": "turbo run dev --filter=@cowrite/web",
     "dev:api": "turbo run dev --filter=@cowrite/api",
     "db:up": "docker compose up -d postgres",
-    "db:down": "docker compose down"
+    "db:down": "docker compose down",
+    "prepare": "git config core.hooksPath .github/hooks"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",

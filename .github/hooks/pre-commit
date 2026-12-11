@@ -1,0 +1,7 @@
+#!/bin/sh
+# Compila o TypeScript de todos os pacotes (tsc --noEmit via turbo) e barra o commit se houver erro.
+echo "pre-commit: typecheck..."
+pnpm typecheck || {
+  echo "pre-commit: erro de TypeScript, commit cancelado."
+  exit 1
+}
