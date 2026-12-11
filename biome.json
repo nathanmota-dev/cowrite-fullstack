@@ -6,7 +6,15 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!**/route-tree.gen.ts", "!**/drizzle", "!**/.claude", "!**/.agents"]
+    "includes": [
+      "**",
+      "!**/route-tree.gen.ts",
+      "!web/src/components/ui",
+      "!web/src/hooks/use-mobile.ts",
+      "!**/drizzle",
+      "!**/.claude",
+      "!**/.agents"
+    ]
   },
   "formatter": {
     "indentStyle": "space",

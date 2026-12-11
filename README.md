@@ -4,7 +4,7 @@ Monorepo com pnpm workspaces + Turborepo.
 
 ```
 .
-├── web/            # front: Vite + React + TS + Tailwind + TanStack Router + RHF + Zod
+├── web/            # front: Vite + React + TS + Tailwind + shadcn/ui + TanStack Router + RHF + Zod
 ├── contracts/      # schemas Zod / DTOs compartilhados entre web e server
 └── server/
     ├── api/        # Node + Fastify + TS + Zod + Drizzle (Postgres)
