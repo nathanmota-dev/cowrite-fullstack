@@ -28,7 +28,7 @@ Como as telas `/auth/login` e `/auth/register` são montadas, por quê, e o que 
 - Grade de duas colunas iguais a partir de `lg` (1024 px), com uma borda entre elas. Abaixo disso, só o formulário.
 - O formulário tem largura máxima de `max-w-sm` (384 px) e fica centralizado na vertical.
 - O layout é a rota-pai `/auth` (`src/routes/auth/route.tsx`, usando `AuthLayout`). Por isso o carrossel não reinicia quando a pessoa vai do login para o cadastro.
-- Sem botão de tema e sem rodapé nessas telas: o tema segue o sistema ou a última escolha feita na home.
+- Sem rodapé nessas telas. O app é só escuro, então não há botão de tema.
 
 ## Tipografia
 

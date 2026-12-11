@@ -1,7 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { Logo } from '@/components/logo'
-import { ThemeToggle } from '@/components/theme-toggle'
 import { Button } from '@/components/ui/button'
 import { VAuthClient } from '@/lib/auth-client'
 import { cn } from '@/lib/utils'
@@ -41,7 +40,6 @@ export function LandingNavbar() {
           ))}
         </ul>
         <div className="ml-auto flex items-center gap-2">
-          <ThemeToggle />
           {session ? (
             <Button asChild>
               <Link to="/home">Ir para o app</Link>

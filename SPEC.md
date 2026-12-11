@@ -76,7 +76,7 @@ Os tokens ficam em `web/src/index.css`, como variáveis CSS do shadcn, nos temas
 - **Superfícies neutras**, com um leve tom frio no escuro. O `primary` é monocromático (preto no claro, branco no escuro) e vai na ação principal da tela.
 - **`brand` (índigo) é o único acento:** logo, destaques e anel de foco (`ring`).
 - **`presence-1` a `presence-6`** colorem cursores e avatares de quem está no documento, nessa ordem.
-- **Tema:** `next-themes` com a classe `dark` no `<html>`. Começa pela preferência do sistema; o `ThemeToggle` alterna claro/escuro num clique (sem menu) e a escolha fica no localStorage.
+- **Tema:** só escuro. O `ThemeProvider` (`next-themes`) força a classe `dark` no `<html>`, que já vem no `index.html` para não piscar claro. Os tokens do tema claro e o `ThemeToggle` (alterna num clique, sem menu) continuam no código, sem uso, caso o tema claro volte.
 - **Fontes:** Geist no texto e Bricolage Grotesque nos títulos (`font-heading`). Palavras em destaque num título usam a cor `brand` com um sublinhado desenhado à mão. Ícones: Lucide.
 
 A estrutura de pastas do monorepo está no `README.md`. Pastas planejadas que ainda não existem: `server/worker` (BullMQ: compactação e versões) e `server/ai` (AI Service).
