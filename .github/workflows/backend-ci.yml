@@ -33,6 +33,22 @@ jobs:
     name: Audit, lint, typecheck and unit tests
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    # The API tests run against a real Postgres; the vitest global setup creates
+    # the cowrite_test database and applies the migrations.
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: cowrite
+          POSTGRES_PASSWORD: cowrite
+          POSTGRES_DB: cowrite
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U cowrite"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - name: Checkout pull request
         uses: actions/checkout@v4
