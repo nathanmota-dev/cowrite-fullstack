@@ -71,7 +71,7 @@ TypeScript em tudo, com um pacote compartilhado de schemas Zod (`contracts`) par
 
 ### Design system
 
-Os tokens ficam em `web/src/index.css`, como variáveis CSS do shadcn, nos temas claro e escuro:
+Os tokens ficam em `web/src/index.css`, como variáveis CSS do shadcn, nos temas claro e escuro. O detalhe das telas de login e cadastro (estados, mensagens, carrossel) está em `web/DESIGN.md`. A landing (`/`) segue a mesma linguagem e tem navbar e footer próprios; as páginas do app vão ganhar layouts quando existirem. Resumo:
 
 - **Superfícies neutras**, com um leve tom frio no escuro. O `primary` é monocromático (preto no claro, branco no escuro) e vai na ação principal da tela.
 - **`brand` (índigo) é o único acento:** logo, destaques e anel de foco (`ring`).

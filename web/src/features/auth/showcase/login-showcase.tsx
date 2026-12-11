@@ -1,11 +1,11 @@
 import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react'
 import { type ReactNode, useCallback, useEffect, useState } from 'react'
+import { Highlight } from '@/components/highlight'
+import { AskDocsDemo } from '@/components/product-demos/ask-docs-demo'
+import { LiveCursorsDemo } from '@/components/product-demos/live-cursors-demo'
+import { SortableBlocksDemo } from '@/components/product-demos/sortable-blocks-demo'
 import { Carousel, type CarouselApi, CarouselContent, CarouselItem } from '@/components/ui/carousel'
 import { cn } from '@/lib/utils'
-import { AskDocsDemo } from './ask-docs-demo'
-import { Highlight } from './highlight'
-import { LiveCursorsDemo } from './live-cursors-demo'
-import { SortableBlocksDemo } from './sortable-blocks-demo'
 
 /** Time each slide stays on screen before the next one. */
 const VSlideMs = 7000

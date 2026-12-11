@@ -160,7 +160,7 @@
     @apply bg-background text-foreground;
   }
   html {
-    @apply font-sans antialiased;
+    @apply font-sans antialiased motion-safe:scroll-smooth;
   }
 }
 
