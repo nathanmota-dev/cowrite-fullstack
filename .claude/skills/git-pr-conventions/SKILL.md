@@ -139,7 +139,7 @@ For any change to source code, run all four from the repository root. `pnpm chec
 
 Extra checks, when they apply:
 
-- A database schema change (`server/api/src/db/schema.ts`): run `pnpm db:generate` in `server/api`, commit the generated migration, review its SQL, and apply it with `pnpm db:migrate` against the local database (`pnpm db:up` first).
+- A database schema change (`server/api/src/db/schema/`): run `pnpm db:generate` in `server/api`, commit the generated migration, review its SQL, and apply it with `pnpm db:migrate` against the local database (`pnpm db:up` first).
 - New or changed endpoints: list the manual checks that were done (Scalar at `/docs` or a curl flow) with their real outcome.
 - A change to a service outside the pnpm workspace (for example a Python service under `server/`): run that service's own lint, type and test commands and list them too.
 

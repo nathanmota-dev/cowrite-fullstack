@@ -21,6 +21,17 @@ pnpm dev             # sobe web (5173) e api (3333)
 ```
 
 Variáveis de ambiente: copie `server/api/.env.example` e `web/.env.example` para `.env`.
+Na API, `BETTER_AUTH_SECRET` é obrigatória (`openssl rand -base64 32`). Sem `RESEND_API_KEY`,
+os emails de login não são enviados: o link aparece no log da API.
+
+Banco na primeira vez: `pnpm db:migrate` em `server/api`. Os testes da API usam um Postgres
+real: o banco `cowrite_test` é criado e migrado sozinho quando o `pnpm test` roda.
+
+Para virar admin, promova o usuário direto no banco:
+
+```sql
+UPDATE "user" SET role = 'admin' WHERE email = 'voce@exemplo.com';
+```
 
 ## Scripts
 

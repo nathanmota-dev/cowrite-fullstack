@@ -76,9 +76,24 @@ Toda conexão tem uma identidade e um papel, com ou sem login. Login só é exig
 
 ### Identidade
 
-- Usuário logado: sessão do Better Auth em cookie.
+- Usuário logado: sessão do Better Auth em cookie (dura 7 dias e é renovada a cada 1 dia de uso).
 - Convidado: o plugin anônimo do Better Auth cria um usuário `isAnonymous` com nome de animal e cor sorteados. Se ele criar conta depois, a sessão é vinculada e o histórico de autoria se mantém.
 - Front e API no mesmo domínio-pai (`app.nathanmota.dev` e `api.nathanmota.dev`, com a colaboração em `/collab`) para o cookie chegar no handshake do WebSocket sem virar cookie de terceiros.
+
+### Login
+
+Rotas do Better Auth em `/api/auth/*`, servidas pela API. Elas respondem e se documentam no formato do Better Auth (corpo de erro próprio e uma fonte "Auth" no Scalar em `/docs`); as rotas nossas seguem o formato do projeto. Rotas nossas que exigem login usam o `preHandler` `FRequireSession`, que responde 401 `Unauthorized`.
+
+- **Email e senha:** confirmação de email obrigatória. O cadastro manda o link de confirmação; o login antes de confirmar responde 403 e reenvia o link. Abrir o link confirma e já entra. Cadastro com email existente responde igual a um cadastro novo, para não revelar quem tem conta.
+- **Magic link:** link por email, vale 5 min e um uso só. Email sem conta cria a conta já confirmada.
+- **Esqueci a senha:** link por email; redefinir derruba todas as sessões do usuário.
+- **Nome opcional:** vazio quando não informado. Uma rota de perfil futura deixa mudar.
+- **Emails:** Resend. Sem `RESEND_API_KEY`, a API só loga o email com o link (dev). Em dev o remetente é `onboarding@resend.dev`, que só entrega no email da conta Resend; produção precisa de domínio verificado.
+- **Páginas do front:** os links dos emails voltam para o front pela `callbackURL` (ou `redirectTo`) que ele manda: `/auth/verify-email` (resultado da confirmação), `/auth/reset-password` (recebe `?token=`) e `/auth/error` (recebe `?error=`). A origem precisa estar em `WEB_URL`.
+
+### Papel global do usuário
+
+Diferente dos papéis por documento, todo usuário tem um `role` global: `user` (padrão, todo cadastro nasce assim) ou `admin`. O cliente não consegue escolher o `role`. O primeiro admin é promovido direto no banco. Na fase do CRUD de usuários, o admin vai listar usuários, ver e revogar sessões e mudar o `role` de outros, sem poder tirar o próprio.
 
 ### Papéis
 
@@ -169,7 +184,10 @@ O documento fica em dois lugares: as edições recentes num log no Postgres, gra
 | `doc_updates`          | document\_id, seq (bigserial), update (bytea), created\_at                     | Log que só recebe inserções                             |
 | `doc_snapshots`        | document\_id, upto\_seq, r2\_key, size\_bytes, is\_version, label, created\_at | Metadados; o conteúdo fica no R2                        |
 | `doc_chunks`           | document\_id, block\_id, content, embedding (vector), content\_hash            | Base da IA                                              |
-| tabelas do Better Auth | user, session, account                                                         | Geradas pelo adapter do Drizzle                         |
+| `user`                 | id (uuid), name, email, email\_verified, image, role (`user` \| `admin`), created\_at, updated\_at | Tabela do Better Auth; `name` vazio = sem nome          |
+| `session`              | id, user\_id, token, expires\_at, ip\_address, user\_agent                     | Tabela do Better Auth                                   |
+| `account`              | id, user\_id, provider\_id, account\_id, password, ...                         | Tabela do Better Auth; a senha (scrypt) fica aqui, com `provider_id = credential` |
+| `verification`         | id, identifier, value, expires\_at                                             | Tokens de uso único: confirmação de email, magic link e reset de senha |
 
 
 ## Escala horizontal
@@ -238,3 +256,6 @@ Cada decisão em aberto tem uma recomendação, para ser confirmada ou contestad
 | 9   | Divisão em serviços              | Monólito modular ou microsserviços                                        | Decidido: auth, documentos e colaboração na API central; só a IA é um serviço separado                                        |
 | 10  | Onde fica o arquivo do documento | Postgres (bytea) ou R2                                                    | Decidido: snapshots e versões no R2; log de updates recentes no Postgres                                                      |
 | 11  | Auth no API Gateway              | Gateway gerenciado (AWS API Gateway, Kong) ou hook na API                 | Decidido: hook do Fastify na API. O Heroku não tem gateway gerenciado, e um gateway não conhece a permissão de cada documento |
+| 12  | Métodos de login                 | Email e senha, magic link, OAuth                                          | Decidido: email e senha (com confirmação obrigatória e reset) e magic link, com emails pelo Resend. OAuth fica fora do MVP |
+| 13  | Papel global do usuário          | Só papéis por documento, ou também `user`/`admin`                         | Decidido: `role` `user`/`admin` no usuário, para um admin ver e revogar sessões na fase de usuários |
+| 14  | Rate limit do login              | Memória, banco ou Redis                                                   | Em aberto. O padrão do Better Auth guarda na memória de cada instância, o que não vale atrás do load balancer. Recomendado: Redis quando ele entrar no compose |
