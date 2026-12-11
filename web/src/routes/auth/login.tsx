@@ -1,8 +1,8 @@
-import { createFileRoute } from '@tanstack/react-router'
-import { CircleAlertIcon, KeyRoundIcon, MailIcon } from 'lucide-react'
-import { useState } from 'react'
+import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { KeyRoundIcon, MailIcon } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { toast } from 'sonner'
 import { z } from 'zod'
-import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { FieldSeparator } from '@/components/ui/field'
 import { FMagicLinkErrorMessage } from '@/features/auth/auth-error'
@@ -29,8 +29,18 @@ type TLoginMode = 'password' | 'magic-link' | 'sent'
 
 function LoginPage() {
   const { error: linkError } = Route.useSearch()
+  const navigate = useNavigate({ from: Route.fullPath })
   const [mode, setMode] = useState<TLoginMode>(linkError ? 'magic-link' : 'password')
   const [email, setEmail] = useState('')
+
+  // A failed magic link comes back with `?error=`: tell it once and clean the URL, so a
+  // refresh does not show it again.
+  useEffect(() => {
+    if (!linkError) return
+    // Fixed id: StrictMode runs the effect twice in dev, and sonner keeps one toast per id.
+    toast.error(FMagicLinkErrorMessage(linkError), { id: 'magic-link-error' })
+    void navigate({ search: {}, replace: true })
+  }, [linkError, navigate])
 
   if (mode === 'sent') {
     return (
@@ -56,13 +66,6 @@ function LoginPage() {
             : 'Receba um link de acesso no seu email, sem senha.'
         }
       />
-
-      {linkError && mode === 'magic-link' && (
-        <Alert variant="destructive" className="mb-4">
-          <CircleAlertIcon />
-          <AlertDescription>{FMagicLinkErrorMessage(linkError)}</AlertDescription>
-        </Alert>
-      )}
 
       {mode === 'password' ? (
         <PasswordLoginForm defaultEmail={email} onEmailChange={setEmail} />

@@ -1,5 +1,7 @@
+export * from './dtos/auth'
 export * from './dtos/health'
 export * from './dtos/pagination'
 export * from './enums/user-role'
 export * from './errors/error-codes'
 export * from './errors/error-response'
+export * from './validations/auth'

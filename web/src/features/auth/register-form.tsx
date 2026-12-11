@@ -1,8 +1,7 @@
+import { type TSignUpRequest, VSignUpRequestSchema } from '@cowrite/contracts'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { CircleAlertIcon } from 'lucide-react'
-import { useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
-import { Alert, AlertDescription } from '@/components/ui/alert'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
@@ -10,7 +9,6 @@ import { Spinner } from '@/components/ui/spinner'
 import { VAuthClient } from '@/lib/auth-client'
 import { FSignUpErrorMessage } from './auth-error'
 import { PasswordInput } from './password-input'
-import { type TRegisterInput, VRegisterSchema } from './schemas'
 import { FVerificationCallbackUrl } from './send-verification-email'
 
 interface IRegisterFormProps {
@@ -19,20 +17,18 @@ interface IRegisterFormProps {
 }
 
 export function RegisterForm({ onRegistered }: IRegisterFormProps) {
-  const [formError, setFormError] = useState<string | null>(null)
-  const form = useForm<TRegisterInput>({
-    resolver: zodResolver(VRegisterSchema),
+  const form = useForm<TSignUpRequest>({
+    resolver: zodResolver(VSignUpRequestSchema),
     defaultValues: { name: '', email: '', password: '' },
   })
 
-  async function onSubmit(VValues: TRegisterInput) {
-    setFormError(null)
+  async function onSubmit(VValues: TSignUpRequest) {
     const { error } = await VAuthClient.signUp.email({
       ...VValues,
       callbackURL: FVerificationCallbackUrl(),
     })
     if (error) {
-      setFormError(FSignUpErrorMessage(error.status))
+      toast.error(FSignUpErrorMessage(error.status))
       return
     }
     onRegistered(VValues.email)
@@ -46,7 +42,9 @@ export function RegisterForm({ onRegistered }: IRegisterFormProps) {
           control={form.control}
           render={({ field, fieldState }) => (
             <Field data-invalid={fieldState.invalid}>
-              <FieldLabel htmlFor="register-name">Nome</FieldLabel>
+              <FieldLabel htmlFor="register-name">
+                Nome <span className="font-normal text-muted-foreground">(opcional)</span>
+              </FieldLabel>
               <Input
                 {...field}
                 id="register-name"
@@ -99,12 +97,6 @@ export function RegisterForm({ onRegistered }: IRegisterFormProps) {
             </Field>
           )}
         />
-        {formError && (
-          <Alert variant="destructive">
-            <CircleAlertIcon />
-            <AlertDescription>{formError}</AlertDescription>
-          </Alert>
-        )}
         <Button type="submit" size="lg" className="w-full" disabled={form.formState.isSubmitting}>
           {form.formState.isSubmitting && <Spinner />}
           Criar conta
