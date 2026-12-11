@@ -1,0 +1,240 @@
+# Cowrite: spec
+
+Fonte da verdade do produto e da arquitetura: requisitos, desenho do sistema, decisões e evolução. O `AGENTS.md` traz só o resumo e aponta para cá. Quando uma decisão mudar ou uma fase avançar, atualize este arquivo.
+
+## Requisitos
+
+Um editor de documentos estilo Google Docs / Notion em que várias pessoas editam o mesmo documento ao mesmo tempo, com uma IA que responde perguntas sobre os documentos do workspace.
+
+### Funcionais (MVP)
+
+- Criar, listar, renomear e apagar documentos dentro de um workspace.
+- Editar texto em tempo real com várias pessoas, vendo cursores, seleções e nomes de quem está no documento.
+- Compartilhar por convite (usuário + papel) ou por link com papel: leitor, comentador ou editor.
+- Acesso anônimo via link público: o visitante recebe uma identidade de convidado ("Coelho Anônimo", cor própria).
+- Funcionar offline por alguns segundos sem perder edições: reconectar e sincronizar.
+- Histórico de versões: listar snapshots e restaurar um.
+- IA: "pergunte aos seus docs", com resposta citando o bloco de origem.
+
+### Não funcionais
+
+- Latência de propagação de uma edição entre dois clientes: alvo abaixo de 150 ms na mesma região.
+- Nenhuma edição confirmada pode ser perdida se uma instância cair.
+- Rodar com N instâncias do servidor de colaboração atrás de um load balancer.
+- O servidor nunca confia no cliente para permissão: leitor que manda update tem o update descartado.
+
+### Fora do escopo do MVP
+
+- Comentários inline, menções e notificações.
+- Agente de IA editando o documento ao vivo (v2).
+- Apps mobile e modo offline de longa duração.
+- Importar e exportar (Markdown, PDF).
+
+## Visão geral
+
+Uma API central concentra auth, documentos e colaboração, e roda em N instâncias sincronizadas pelo Redis. A IA fica num serviço separado, que só a API chama. A compactação fica num worker, que recebe trabalho pela fila. Assim, nenhuma chamada lenta fica no caminho de uma edição.
+
+```
+            web (Vercel)
+               │  HTTPS + WebSocket (/collab)
+               ▼
+      ┌──── load balancer ────┐
+      ▼                       ▼
+   api #1  ◄── Redis pub/sub ──►  api #2      ──► AI Service
+      │          + BullMQ           │                │
+      └──────┬──────────────────────┘                │
+             ▼                                       ▼
+   Postgres (metadados, log de updates, pgvector)  ◄─┘
+   R2 (snapshots e versões)  ◄── worker (compactação, versões)
+```
+
+## Stack
+
+TypeScript em tudo, com um pacote compartilhado de schemas Zod (`contracts`) para que API, colaboração e front validem com os mesmos tipos.
+
+
+| Camada             | Escolha                                   | Por quê                                                                                       |
+| ------------------ | ----------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Front              | React + Vite, TanStack Query, Tiptap      | Tiptap tem binding oficial com Yjs e awareness                                                |
+| CRDT               | Yjs + y-protocols                         | Padrão de mercado em JS; o protocolo de sync é pequeno o bastante para implementar o servidor |
+| API central        | Fastify + Zod (fastify-type-provider-zod) | Auth, documentos e colaboração como módulos de um processo só                                 |
+| Colaboração        | Módulo da API: `ws` + y-protocols         | Mesma origem da API: o cookie de sessão chega no handshake sem configuração extra             |
+| AI Service         | Serviço separado (Fastify + AI SDK)       | Chamadas longas ao LLM não prendem a API, e uma falha da IA não derruba a edição              |
+| Auth               | Better Auth                               | Sessão por cookie e plugin de usuário anônimo                                                 |
+| Banco              | PostgreSQL + Drizzle + pgvector           | Metadados, permissões, log de updates recentes e embeddings                                   |
+| Arquivos           | Cloudflare R2 (SDK do S3)                 | Snapshots e versões dos documentos; plano gratuito                                            |
+| Cache e mensageria | Redis: pub/sub + BullMQ                   | Já usado no Ticketer; uma dependência a menos                                                 |
+| Observabilidade    | OpenTelemetry                             | Traces da API, do AI Service e do worker                                                      |
+| Infra local        | Docker Compose                            | Postgres, Redis, MinIO no lugar do R2 e duas instâncias da API                                |
+
+
+A estrutura de pastas do monorepo está no `README.md`. Pastas planejadas que ainda não existem: `server/worker` (BullMQ: compactação e versões) e `server/ai` (AI Service).
+
+## Identidade e permissões
+
+Toda conexão tem uma identidade e um papel, com ou sem login. Login só é exigido para criar documentos e usar IA.
+
+### Identidade
+
+- Usuário logado: sessão do Better Auth em cookie.
+- Convidado: o plugin anônimo do Better Auth cria um usuário `isAnonymous` com nome de animal e cor sorteados. Se ele criar conta depois, a sessão é vinculada e o histórico de autoria se mantém.
+- Front e API no mesmo domínio-pai (`app.nathanmota.dev` e `api.nathanmota.dev`, com a colaboração em `/collab`) para o cookie chegar no handshake do WebSocket sem virar cookie de terceiros.
+
+### Papéis
+
+
+| Papel     | Ler | Comentar | Editar | Compartilhar | Apagar |
+| --------- | --- | -------- | ------ | ------------ | ------ |
+| owner     | sim | sim      | sim    | sim          | sim    |
+| editor    | sim | sim      | sim    | não          | não    |
+| commenter | sim | sim      | não    | não          | não    |
+| viewer    | sim | não      | não    | não          | não    |
+
+
+### Resolução do papel efetivo
+
+Vale o maior papel que se aplicar:
+
+1. Dono do documento.
+2. Permissão explícita do usuário (`document_members`).
+3. Papel do link usado para entrar (`share_links`, token aleatório na URL, pode ser revogado ou expirar).
+4. Nenhum: conexão recusada.
+
+### Onde a regra é aplicada
+
+- API: um hook `preHandler` do Fastify resolve o papel e cada rota declara o mínimo exigido.
+- Colaboração: o papel é resolvido no upgrade HTTP do WebSocket e fica preso à conexão. Updates vindos de `viewer` ou `commenter` são descartados no servidor e a conexão recebe um aviso. Se a permissão for revogada, a API publica `perm:<docId>` no Redis e o servidor de colaboração derruba ou rebaixa as conexões afetadas.
+
+## Colaboração em tempo real
+
+Cada documento é uma sala no servidor de colaboração, que guarda um `Y.Doc` em memória enquanto houver alguém conectado. O transporte é WebSocket binário com o protocolo do y-protocols: mensagens `sync` (conteúdo) e `awareness` (presença).
+
+### Entrar num documento
+
+1. O cliente abre `wss://api.nathanmota.dev/collab/:docId?link=<token opcional>` com o cookie de sessão.
+2. No upgrade, o servidor valida a sessão no Better Auth e resolve o papel. Sem papel, responde 403 e não abre o socket.
+3. Se a sala não existe nesta instância, carrega o documento (snapshot + updates posteriores) e assina o canal Redis do documento.
+4. Sync step 1: o cliente manda seu state vector; o servidor responde com o que falta (sync step 2) e pede o que o cliente tem de novo.
+5. A partir daí, cada edição local vira um update binário de poucos bytes.
+
+### Uma edição
+
+1. O cliente aplica a edição localmente na hora (otimista) e envia o update.
+2. O servidor verifica o papel da conexão; se não for editor, descarta.
+3. Aplica no `Y.Doc` da sala, repassa aos outros sockets locais e publica no Redis para as outras instâncias.
+4. Enfileira o update no buffer de persistência do documento.
+
+Como o CRDT é comutativo e idempotente, a ordem de chegada não importa e reenviar um update não duplica nada. É isso que permite reconectar e só reenviar o que faltou.
+
+### Presença (awareness)
+
+- Cursor, seleção, nome e cor de cada conexão. Efêmero: passa pelo Redis, nunca vai para o banco.
+- Expira sozinho se o cliente para de mandar sinal por 30 s.
+
+### Ciclo de vida da sala
+
+- Último cliente saiu: o servidor força a gravação do buffer, espera 30 s e descarrega o `Y.Doc` da memória.
+- Heartbeat: ping do servidor a cada 25 s, para o Heroku e proxies não derrubarem conexões paradas e para detectar clientes mortos.
+
+## Persistência e modelo de dados
+
+O documento fica em dois lugares: as edições recentes num log no Postgres, gravado em lote a cada 500 ms, e o arquivo compactado (snapshot) no Cloudflare R2. O Redis nunca guarda o documento: só repassa mensagens entre instâncias.
+
+### Gravação
+
+- Cada instância junta os updates que recebeu dos próprios clientes num buffer por documento e grava em lote a cada 500 ms (ou 50 updates), já mesclados com `Y.mergeUpdates`.
+- Updates que chegam de outra instância pelo Redis não são gravados: quem recebeu do cliente é quem grava. Assim não há coordenação entre instâncias.
+- Se uma instância cair, perde no máximo os últimos 500 ms. O cliente ainda tem essas edições e, ao reconectar em outra instância, o sync step as reenvia. Só há perda real se a instância e o navegador caírem juntos nessa janela. Aceitável no MVP; documentar no README.
+
+### Leitura e compactação
+
+- Carregar = baixar do R2 o snapshot mais recente (chave em `doc_snapshots`) e aplicar os updates do Postgres com `seq` maior que o dele.
+- Um job do BullMQ compacta quando há mais de 500 updates soltos ou a sala esvazia: aplica tudo, sobe o snapshot para o R2 em `docs/<id>/snapshots/<upto_seq>.bin`, registra a chave no Postgres e só então apaga os updates cobertos. Se o upload falhar, nada é apagado e o job tenta de novo.
+- O job usa lock por documento no Redis para não rodar duas vezes em paralelo.
+- Os lotes não vão direto para o R2 porque object storage não tem append: cada gravação seria um objeto novo, com dezenas de ms de latência e custo por operação. Um documento ativo com lotes de 500 ms faria cerca de 7.200 escritas por hora.
+
+### Histórico de versões
+
+- Snapshots marcados como versão, guardados no R2 como os outros: automáticos a cada 10 min de edição ativa e manuais ("salvar versão").
+- Restaurar = calcular o diff entre a versão e o estado atual e aplicá-lo como uma nova edição. Os clientes conectados recebem a restauração em tempo real, sem reiniciar o documento.
+
+### Tabelas principais
+
+
+| Tabela                 | Campos principais                                                              | Observação                                              |
+| ---------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------- |
+| `documents`            | id, workspace\_id, owner\_id, title, created\_at, updated\_at                  | Título fica fora do CRDT para listar sem carregar o doc |
+| `document_members`     | document\_id, user\_id, role                                                   | Permissão explícita                                     |
+| `share_links`          | id, document\_id, token\_hash, role, expires\_at, revoked\_at                  | Guarda só o hash do token                               |
+| `doc_updates`          | document\_id, seq (bigserial), update (bytea), created\_at                     | Log que só recebe inserções                             |
+| `doc_snapshots`        | document\_id, upto\_seq, r2\_key, size\_bytes, is\_version, label, created\_at | Metadados; o conteúdo fica no R2                        |
+| `doc_chunks`           | document\_id, block\_id, content, embedding (vector), content\_hash            | Base da IA                                              |
+| tabelas do Better Auth | user, session, account                                                         | Geradas pelo adapter do Drizzle                         |
+
+
+## Escala horizontal
+
+Qualquer instância pode atender qualquer documento. As instâncias se enxergam por canais Redis por documento: `doc:<id>:sync` e `doc:<id>:awareness`.
+
+- Uma instância assina o canal quando abre a sala e cancela quando a descarrega. O Redis só entrega mensagens a quem tem clientes naquele documento.
+- Cada mensagem publicada leva o id da instância de origem, para ela ignorar o próprio eco.
+- Uma instância que acabou de abrir a sala pode ter perdido mensagens publicadas enquanto carregava do banco. Como o CRDT é idempotente, ela assina o canal antes de carregar e aplica tudo que chegar nesse meio-tempo.
+- O AI Service e o worker não guardam estado e escalam separados da API.
+
+**Alternativa considerada:** rotear cada documento sempre para a mesma instância (consistent hashing no load balancer). Elimina o pub/sub e simplifica a persistência, mas exige um balanceador que roteie por documento e cria pontos quentes quando um documento fica muito popular. Pub/sub fica no MVP por funcionar atrás de qualquer load balancer, inclusive o do Heroku.
+
+### Como provar que escala
+
+- Docker Compose com 2 instâncias da API atrás de um Nginx com round-robin.
+- Teste de carga com k6 (suporta WebSocket): N clientes no mesmo documento espalhados entre as instâncias, medindo a latência de propagação e verificando que todos terminam com o mesmo conteúdo.
+- Teste de falha: derrubar uma instância no meio da carga e confirmar que os clientes reconectam na outra sem perder conteúdo.
+
+## IA no MVP
+
+Um recurso: perguntar sobre os documentos a que o usuário tem acesso e receber uma resposta que cita os blocos de origem, com link que leva até o trecho.
+
+### Indexação
+
+1. Cada bloco do Tiptap (parágrafo, título, item de lista) recebe um `block_id` estável, guardado como atributo no próprio documento.
+2. Depois de uma edição, o servidor de colaboração agenda um job `reindex:<docId>` no BullMQ com atraso de 10 s. Um novo agendamento substitui o anterior, então o documento só é reindexado depois que a pessoa para de digitar.
+3. O AI Service consome essa fila: carrega o documento, extrai os blocos, calcula o hash do texto de cada um e só gera embedding dos blocos cujo hash mudou. Blocos removidos são apagados de `doc_chunks`.
+4. Blocos muito curtos são agrupados com o vizinho até um tamanho mínimo, para o embedding ter contexto.
+
+### Pergunta
+
+1. `POST /ai/ask` com a pergunta. A API valida a sessão (convidado não usa IA) e repassa ao AI Service a pergunta e a lista de documentos que o usuário pode ler.
+2. Gera o embedding da pergunta e busca os 8 blocos mais próximos no pgvector, **filtrando pelos documentos que o usuário pode ler**. O filtro fica na query SQL, não depois dela.
+3. Monta o prompt com os blocos numerados e pede ao modelo uma resposta que cite os números.
+4. Responde em streaming (SSE). As citações viram links `/doc/:id#block-:blockId`.
+
+### Limites
+
+- Cota por usuário no Redis (ex.: 20 perguntas por dia), porque cada chamada custa dinheiro.
+- O provedor de LLM e de embeddings fica atrás de uma interface (AI SDK), para dar para trocar.
+
+**v2 (fora do MVP):** agente como participante do documento, conectado como cliente Yjs, com cursor próprio e edições que as pessoas veem acontecer.
+
+### Observabilidade (OpenTelemetry)
+
+- Traces: requisições da API, jobs do BullMQ e spans manuais no servidor de colaboração para o upgrade (auth + carregamento) e a gravação em lote.
+- Métricas: conexões abertas, salas ativas, updates por segundo, tamanho do buffer de gravação, latência de propagação e fila do BullMQ.
+- Logs estruturados (pino) com trace id.
+
+## Decisões
+
+Cada decisão em aberto tem uma recomendação, para ser confirmada ou contestada antes da fase que depende dela. Ao decidir, mude o status e registre o motivo.
+
+
+| #   | Decisão                          | Opções                                                                    | Status e escolha                                                                                                              |
+| --- | -------------------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Servidor de colaboração          | Próprio (`ws` + y-protocols) ou Hocuspocus                                | Em aberto. Recomendado: próprio, é o coração do projeto. Hocuspocus como plano B                                              |
+| 2   | Workspaces                       | Workspaces com membros, ou só "meus documentos" + "compartilhados comigo" | Em aberto. Recomendado: sem workspaces no MVP; tirar `workspace_id` de `documents`                                            |
+| 3   | Sincronização entre instâncias   | Redis pub/sub, Redis Streams ou roteamento por documento                  | Em aberto. Recomendado: pub/sub, o CRDT tolera mensagem perdida porque o próximo sync corrige                                 |
+| 4   | Janela de gravação               | Gravar cada update na hora ou em lote de 500 ms                           | Em aberto. Recomendado: lote de 500 ms, com a janela de perda documentada                                                     |
+| 5   | Convidado com link de edição     | Pode editar ou só ler                                                     | Em aberto. Recomendado: pode editar, como no Google Docs, com rate limit por conexão                                          |
+| 6   | Escopo do editor                 | Rich text completo ou blocos básicos                                      | Em aberto. Recomendado: parágrafo, títulos, listas, código e negrito/itálico; sem tabelas e imagens no MVP                    |
+| 7   | Provedor de embeddings e LLM     | OpenAI, Anthropic, Voyage ou modelo local                                 | Em aberto. Decidir pelo custo; o AI SDK deixa trocar depois                                                                   |
+| 8   | Linguagem do AI Service          | Node (Fastify + AI SDK) ou Python                                         | Em aberto. Este spec assume Node; o `README.md` e o `pnpm-workspace.yaml` ainda falam em Python em `server/ai`                |
+| 9   | Divisão em serviços              | Monólito modular ou microsserviços                                        | Decidido: auth, documentos e colaboração na API central; só a IA é um serviço separado                                        |
+| 10  | Onde fica o arquivo do documento | Postgres (bytea) ou R2                                                    | Decidido: snapshots e versões no R2; log de updates recentes no Postgres                                                      |
+| 11  | Auth no API Gateway              | Gateway gerenciado (AWS API Gateway, Kong) ou hook na API                 | Decidido: hook do Fastify na API. O Heroku não tem gateway gerenciado, e um gateway não conhece a permissão de cada documento |
