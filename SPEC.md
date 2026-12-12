@@ -4,11 +4,11 @@ Fonte da verdade do produto e da arquitetura: requisitos, desenho do sistema, de
 
 ## Requisitos
 
-Um editor de documentos estilo Google Docs / Notion em que várias pessoas editam o mesmo documento ao mesmo tempo, com uma IA que responde perguntas sobre os documentos do workspace.
+Um editor de documentos estilo Google Docs / Notion em que várias pessoas editam o mesmo documento ao mesmo tempo, com uma IA que responde perguntas sobre os documentos a que a pessoa tem acesso.
 
 ### Funcionais (MVP)
 
-- Criar, listar, renomear e apagar documentos dentro de um workspace.
+- Criar, listar, renomear e apagar documentos. A lista separa "meus documentos" (sou o dono) de "compartilhados comigo" (convites que recebi); não há workspaces.
 - Editar texto em tempo real com várias pessoas, vendo cursores, seleções e nomes de quem está no documento.
 - Compartilhar por convite (usuário + papel) ou por link com papel: leitor, comentador ou editor.
 - Acesso anônimo via link público: o visitante recebe uma identidade de convidado ("Coelho Anônimo", cor própria).
@@ -71,7 +71,7 @@ TypeScript em tudo, com um pacote compartilhado de schemas Zod (`contracts`) par
 
 ### Design system
 
-Os tokens ficam em `web/src/index.css`, como variáveis CSS do shadcn, nos temas claro e escuro. O detalhe das telas de login e cadastro (estados, mensagens, carrossel) está em `web/DESIGN.md`. A landing (`/`) segue a mesma linguagem e tem navbar e footer próprios; as páginas do app vão ganhar layouts quando existirem. Resumo:
+Os tokens ficam em `web/src/index.css`, como variáveis CSS do shadcn, nos temas claro e escuro. O detalhe das telas de login e cadastro (estados, mensagens, carrossel) está em `web/DESIGN.md`. A landing (`/`) segue a mesma linguagem e tem navbar e footer próprios; as páginas logadas usam o `AppHeader` (logo que volta para `/home`, ações da página e "Sair"). Resumo:
 
 - **Superfícies neutras**, com um leve tom frio no escuro. O `primary` é monocromático (preto no claro, branco no escuro) e vai na ação principal da tela.
 - **`brand` (índigo) é o único acento:** logo, destaques e anel de foco (`ring`).
@@ -105,7 +105,15 @@ Rotas do Better Auth em `/api/auth/*`, servidas pela API. Elas respondem e se do
 - **Tela de cadastro (`/auth/register`):** nome (opcional), email e senha (8 a 128 caracteres, os limites da API). Depois do envio, a tela pede para confirmar o email, com reenvio; o link de confirmação entra e leva para `/home`. Como a API responde igual para email já cadastrado, a tela também não diferencia.
 - **Formulários:** React Hook Form com os schemas Zod do `contracts` (`VSignInRequestSchema`, `VMagicLinkRequestSchema`, `VSignUpRequestSchema`). Erro de validação aparece embaixo do campo; erro da API (inclusive o `?error=` de um magic link que falhou) aparece num toast.
 - As duas telas ficam sob a rota `/auth`, que monta o layout com o carrossel uma vez só. Quem já tem sessão é mandado para `/home`. O front usa o client do Better Auth (`web/src/lib/auth-client.ts`).
-- **Depois do login:** senha, magic link e confirmação de email levam para `/home` (`VAfterSignInPath`). `/home` exige sessão e, sem ela, manda para `/auth/login`; por enquanto só diz "Olá" com o nome (ou o começo do email) e tem o botão de sair.
+- **Depois do login:** senha, magic link e confirmação de email levam para `/home` (`VAfterSignInPath`). `/home` exige sessão e, sem ela, manda para `/auth/login`.
+
+### Documentos
+
+Rotas em `/documents` (tag `Documents` no Scalar), todas com login: criar (`POST`), listar os meus (`GET`, paginado, por `updatedAt` desc), ver (`GET /:documentId`, mínimo `viewer`), renomear (`PATCH /:documentId`, mínimo `editor`) e apagar (`DELETE /:documentId`, só o dono, definitivo). O título é opcional (até 200 caracteres); vazio aparece como "Sem título".
+
+- **`/home`:** lista "Meus documentos" com título, quando foi editado, menu de ações (renomear em diálogo, apagar com confirmação), estado vazio e paginação. "Novo documento" cria um documento vazio e abre.
+- **`/docs/$documentId`:** título editável no lugar (salva ao sair do campo ou com Enter) para `editor` ou acima, "Apagar" para o dono e um espaço reservado para o editor, que chega com a colaboração. Sem acesso, mostra "Documento não encontrado".
+- O front chama as rotas da API com `FApiRequest` (`web/src/lib/api-client.ts`), que manda o cookie, valida a resposta com o schema do `contracts` e lança `CApiError` com o `code` do erro. Os dados passam pelo TanStack Query (`web/src/features/documents/document-queries.ts`).
 
 ### Papel global do usuário
 
@@ -133,7 +141,7 @@ Vale o maior papel que se aplicar:
 
 ### Onde a regra é aplicada
 
-- API: um hook `preHandler` do Fastify resolve o papel e cada rota declara o mínimo exigido.
+- API: o `preHandler` `FRequireDocumentRole(<papel mínimo>)` (`server/api/src/documents/document-access.ts`) roda depois do `FRequireSession`, resolve o papel com `FResolveDocumentRole` e cada rota declara o mínimo exigido. Nenhum handler checa `owner_id` por conta própria. Quem não tem papel nenhum recebe `404 DocumentNotFound`, para não revelar que o documento existe; quem tem papel abaixo do mínimo recebe `403 Forbidden`.
 - Colaboração: o papel é resolvido no upgrade HTTP do WebSocket e fica preso à conexão. Updates vindos de `viewer` ou `commenter` são descartados no servidor e a conexão recebe um aviso. Se a permissão for revogada, a API publica `perm:<docId>` no Redis e o servidor de colaboração derruba ou rebaixa as conexões afetadas.
 
 ## Colaboração em tempo real
@@ -194,7 +202,7 @@ O documento fica em dois lugares: as edições recentes num log no Postgres, gra
 
 | Tabela                 | Campos principais                                                              | Observação                                              |
 | ---------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------- |
-| `documents`            | id, workspace\_id, owner\_id, title, created\_at, updated\_at                  | Título fica fora do CRDT para listar sem carregar o doc |
+| `documents`            | id, owner\_id, title, created\_at, updated\_at                                  | Título fica fora do CRDT para listar sem carregar o doc |
 | `document_members`     | document\_id, user\_id, role                                                   | Permissão explícita                                     |
 | `share_links`          | id, document\_id, token\_hash, role, expires\_at, revoked\_at                  | Guarda só o hash do token                               |
 | `doc_updates`          | document\_id, seq (bigserial), update (bytea), created\_at                     | Log que só recebe inserções                             |
@@ -254,6 +262,20 @@ Um recurso: perguntar sobre os documentos a que o usuário tem acesso e receber 
 - Métricas: conexões abertas, salas ativas, updates por segundo, tamanho do buffer de gravação, latência de propagação e fila do BullMQ.
 - Logs estruturados (pino) com trace id.
 
+## Fases
+
+Cada fase tem uma issue no GitHub que serve de plano de implementação; cada uma depende da anterior.
+
+| Fase | Escopo | Issue | Status |
+| ---- | ------ | ----- | ------ |
+| Login | Email e senha, magic link, confirmação, reset, telas de auth | — | Concluída |
+| Documentos | CRUD com papel `owner` e resolvedor de papel | #1 | Concluída |
+| Compartilhamento | Membros, links, convidado anônimo e resolução completa do papel | #2 | A fazer (depende da #1) |
+| Colaboração | WebSocket + Yjs, presença, Redis pub/sub e log de updates no Postgres | #3 | A fazer (depende da #2) |
+| Snapshots e versões | R2, compactação (BullMQ/worker) e histórico de versões | — | Depois da colaboração |
+| IA | Indexação, `POST /ai/ask` com citações | — | Depois |
+| Usuários | CRUD de usuários pelo admin (sessões, `role`) | — | Depois |
+
 ## Decisões
 
 Cada decisão em aberto tem uma recomendação, para ser confirmada ou contestada antes da fase que depende dela. Ao decidir, mude o status e registre o motivo.
@@ -261,12 +283,12 @@ Cada decisão em aberto tem uma recomendação, para ser confirmada ou contestad
 
 | #   | Decisão                          | Opções                                                                    | Status e escolha                                                                                                              |
 | --- | -------------------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| 1   | Servidor de colaboração          | Próprio (`ws` + y-protocols) ou Hocuspocus                                | Em aberto. Recomendado: próprio, é o coração do projeto. Hocuspocus como plano B                                              |
-| 2   | Workspaces                       | Workspaces com membros, ou só "meus documentos" + "compartilhados comigo" | Em aberto. Recomendado: sem workspaces no MVP; tirar `workspace_id` de `documents`                                            |
-| 3   | Sincronização entre instâncias   | Redis pub/sub, Redis Streams ou roteamento por documento                  | Em aberto. Recomendado: pub/sub, o CRDT tolera mensagem perdida porque o próximo sync corrige                                 |
-| 4   | Janela de gravação               | Gravar cada update na hora ou em lote de 500 ms                           | Em aberto. Recomendado: lote de 500 ms, com a janela de perda documentada                                                     |
-| 5   | Convidado com link de edição     | Pode editar ou só ler                                                     | Em aberto. Recomendado: pode editar, como no Google Docs, com rate limit por conexão                                          |
-| 6   | Escopo do editor                 | Rich text completo ou blocos básicos                                      | Em aberto. Recomendado: parágrafo, títulos, listas, código e negrito/itálico; sem tabelas e imagens no MVP                    |
+| 1   | Servidor de colaboração          | Próprio (`ws` + y-protocols) ou Hocuspocus                                | Decidido: próprio, é o coração do projeto. O cliente usa o `WebsocketProvider` do `y-websocket`, que fala o mesmo protocolo |
+| 2   | Workspaces                       | Workspaces com membros, ou só "meus documentos" + "compartilhados comigo" | Decidido: sem workspaces. Acesso só por documento (dono, convite ou link); a complexidade de membros por workspace não compensa no MVP |
+| 3   | Sincronização entre instâncias   | Redis pub/sub, Redis Streams ou roteamento por documento                  | Decidido: pub/sub, o CRDT tolera mensagem perdida porque o próximo sync corrige |
+| 4   | Janela de gravação               | Gravar cada update na hora ou em lote de 500 ms                           | Decidido: lote de 500 ms (ou 50 updates), com a janela de perda documentada no README |
+| 5   | Convidado com link de edição     | Pode editar ou só ler                                                     | Decidido: pode editar, como no Google Docs, com rate limit por conexão (mais restrito para anônimo) |
+| 6   | Escopo do editor                 | Rich text completo ou blocos básicos                                      | Decidido: parágrafo, títulos (H1 a H3), listas, código e negrito/itálico; sem tabelas, imagens, links e citações no MVP |
 | 7   | Provedor de embeddings e LLM     | OpenAI, Anthropic, Voyage ou modelo local                                 | Em aberto. Decidir pelo custo; o AI SDK deixa trocar depois                                                                   |
 | 8   | Linguagem do AI Service          | Node (Fastify + AI SDK) ou Python                                         | Em aberto. Este spec assume Node; o `README.md` e o `pnpm-workspace.yaml` ainda falam em Python em `server/ai`                |
 | 9   | Divisão em serviços              | Monólito modular ou microsserviços                                        | Decidido: auth, documentos e colaboração na API central; só a IA é um serviço separado                                        |
@@ -275,3 +297,5 @@ Cada decisão em aberto tem uma recomendação, para ser confirmada ou contestad
 | 12  | Métodos de login                 | Email e senha, magic link, OAuth                                          | Decidido: email e senha (com confirmação obrigatória e reset) e magic link, com emails pelo Resend. OAuth fica fora do MVP |
 | 13  | Papel global do usuário          | Só papéis por documento, ou também `user`/`admin`                         | Decidido: `role` `user`/`admin` no usuário, para um admin ver e revogar sessões na fase de usuários |
 | 14  | Rate limit do login              | Memória, banco ou Redis                                                   | Em aberto. O padrão do Better Auth guarda na memória de cada instância, o que não vale atrás do load balancer. Recomendado: Redis quando ele entrar no compose |
+| 15  | Convite para email sem conta     | Só contas existentes, ou convite pendente + email                         | Decidido: só contas existentes (`404 UserNotFound`); para quem não tem conta, o dono manda um link. Aceito que o dono descubra se um email tem conta |
+| 16  | Exibição do link de compartilhamento | Token só com hash (mostrado uma vez) ou cifrado (sempre copiável)     | Decidido: só o hash. A URL aparece uma vez, ao criar; quem perder cria outro link |

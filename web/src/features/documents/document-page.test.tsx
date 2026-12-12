@@ -1,0 +1,75 @@
+import type { TDocumentResponse } from '@cowrite/contracts'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { CApiError } from '@/lib/api-client'
+import { FRenderWithProviders } from '@/test/render-with-providers'
+import { DocumentPage } from './document-page'
+import { FGetDocument, FRenameDocument } from './documents-api'
+
+vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
+vi.mock('@/lib/auth-client', () => ({ VAuthClient: { signOut: vi.fn() } }))
+vi.mock('./documents-api', () => ({
+  FListDocuments: vi.fn(),
+  FCreateDocument: vi.fn(),
+  FRenameDocument: vi.fn(),
+  FDeleteDocument: vi.fn(),
+  FGetDocument: vi.fn(),
+}))
+
+const VDocument: TDocumentResponse = {
+  id: '6f1c2b8e-2d47-4a59-9a77-0d6f6f7a9b10',
+  title: 'Plano',
+  ownerId: '0b8f8e8a-3c4d-4e5f-8a9b-1c2d3e4f5a6b',
+  role: 'owner',
+  createdAt: '2026-12-11T10:00:00.000Z',
+  updatedAt: '2026-12-11T10:00:00.000Z',
+}
+
+describe('DocumentPage', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('renames from the title field when it loses focus', async () => {
+    vi.mocked(FGetDocument).mockResolvedValue(VDocument)
+    vi.mocked(FRenameDocument).mockResolvedValue({ ...VDocument, title: 'Plano final' })
+
+    await FRenderWithProviders(<DocumentPage documentId={VDocument.id} />)
+    const VInput = await screen.findByLabelText('Título do documento')
+    expect(VInput).toHaveValue('Plano')
+
+    fireEvent.change(VInput, { target: { value: 'Plano final' } })
+    fireEvent.blur(VInput)
+
+    await waitFor(() =>
+      expect(FRenameDocument).toHaveBeenCalledWith(VDocument.id, { title: 'Plano final' }),
+    )
+  })
+
+  it('does not call the API when the title did not change', async () => {
+    vi.mocked(FGetDocument).mockResolvedValue(VDocument)
+
+    await FRenderWithProviders(<DocumentPage documentId={VDocument.id} />)
+    fireEvent.blur(await screen.findByLabelText('Título do documento'))
+
+    await new Promise((VResolve) => setTimeout(VResolve, 20))
+    expect(FRenameDocument).not.toHaveBeenCalled()
+  })
+
+  it('shows the owner the delete action', async () => {
+    vi.mocked(FGetDocument).mockResolvedValue(VDocument)
+
+    await FRenderWithProviders(<DocumentPage documentId={VDocument.id} />)
+
+    expect(await screen.findByRole('button', { name: 'Apagar' })).toBeInTheDocument()
+  })
+
+  it('shows "not found" for a document the person cannot access', async () => {
+    vi.mocked(FGetDocument).mockRejectedValue(
+      new CApiError('DocumentNotFound', 'Document not found.', 404),
+    )
+
+    await FRenderWithProviders(<DocumentPage documentId={VDocument.id} />)
+
+    expect(await screen.findByText('Documento não encontrado')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Voltar para meus documentos' })).toBeInTheDocument()
+  })
+})

@@ -9,6 +9,7 @@ import { FAuthRoutes } from './auth/auth-routes'
 import { FRegisterDocs } from './common/docs/register-docs'
 import { FErrorHandler, FNotFoundHandler } from './common/errors/error-handler'
 import { VEnv } from './config/env'
+import { FDocumentsRoutes } from './routes/documents/documents-routes'
 import { FHealthRoutes } from './routes/health/health-routes'
 
 export function FBuildApp(VOptions: FastifyServerOptions = { logger: VEnv.NODE_ENV !== 'test' }) {
@@ -28,6 +29,7 @@ export function FBuildApp(VOptions: FastifyServerOptions = { logger: VEnv.NODE_E
   VApp.register(FRegisterDocs)
   VApp.register(FAuthRoutes)
   VApp.register(FHealthRoutes)
+  VApp.register(FDocumentsRoutes, { prefix: '/documents' })
 
   return VApp
 }

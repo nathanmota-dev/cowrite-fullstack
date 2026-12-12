@@ -1,12 +1,12 @@
 ## Cowrite
 
-Um editor de documentos estilo Google Docs / Notion em que várias pessoas editam o mesmo documento ao mesmo tempo, com uma IA que responde perguntas sobre os documentos do workspace.
+Um editor de documentos estilo Google Docs / Notion em que várias pessoas editam o mesmo documento ao mesmo tempo, com uma IA que responde perguntas sobre os documentos a que a pessoa tem acesso.
 
 O spec completo está em `SPEC.md`: requisitos, arquitetura, permissões, modelo de dados, decisões e o status de cada fase. Leia a seção que a tarefa toca antes de mudar comportamento, e atualize o `SPEC.md` quando uma decisão mudar ou uma fase avançar. Setup e estrutura de pastas estão no `README.md`.
 
 ## Requisitos (MVP)
 
-- CRUD de documentos dentro de um workspace.
+- CRUD de documentos ("meus documentos" e "compartilhados comigo"; sem workspaces).
 - Edição em tempo real com cursores, seleções e nomes de quem está no documento.
 - Compartilhar por convite ou link, com papel: viewer, commenter, editor (owner é o dono).
 - Link público dá identidade de convidado anônimo ("Coelho Anônimo", cor própria).
