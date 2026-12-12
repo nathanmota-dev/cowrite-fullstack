@@ -1,7 +1,7 @@
 import {
   FPaginatedResponseSchema,
   type TCreateDocumentRequest,
-  type TPaginationQuery,
+  type TListDocumentsQuery,
   type TUpdateDocumentRequest,
   VDocumentResponseSchema,
 } from '@cowrite/contracts'
@@ -10,14 +10,24 @@ import { FApiRequest } from '@/lib/api-client'
 
 const VDocumentsPageSchema = FPaginatedResponseSchema(VDocumentResponseSchema)
 
-export function FListDocuments({ page: VPage, pageSize: VPageSize }: TPaginationQuery) {
-  return FApiRequest(`/documents?page=${VPage}&pageSize=${VPageSize}`, {
+/** Path of a document, with the share link token when the person entered by one. */
+function FDocumentPath(VDocumentId: string, VLinkToken?: string): string {
+  const VQuery = VLinkToken ? `?link=${encodeURIComponent(VLinkToken)}` : ''
+  return `/documents/${VDocumentId}${VQuery}`
+}
+
+export function FListDocuments({
+  scope: VScope,
+  page: VPage,
+  pageSize: VPageSize,
+}: TListDocumentsQuery) {
+  return FApiRequest(`/documents?scope=${VScope}&page=${VPage}&pageSize=${VPageSize}`, {
     schema: VDocumentsPageSchema,
   })
 }
 
-export function FGetDocument(VDocumentId: string) {
-  return FApiRequest(`/documents/${VDocumentId}`, { schema: VDocumentResponseSchema })
+export function FGetDocument(VDocumentId: string, VLinkToken?: string) {
+  return FApiRequest(FDocumentPath(VDocumentId, VLinkToken), { schema: VDocumentResponseSchema })
 }
 
 export function FCreateDocument(VBody: TCreateDocumentRequest) {
@@ -28,8 +38,12 @@ export function FCreateDocument(VBody: TCreateDocumentRequest) {
   })
 }
 
-export function FRenameDocument(VDocumentId: string, VBody: TUpdateDocumentRequest) {
-  return FApiRequest(`/documents/${VDocumentId}`, {
+export function FRenameDocument(
+  VDocumentId: string,
+  VBody: TUpdateDocumentRequest,
+  VLinkToken?: string,
+) {
+  return FApiRequest(FDocumentPath(VDocumentId, VLinkToken), {
     method: 'PATCH',
     body: VBody,
     schema: VDocumentResponseSchema,

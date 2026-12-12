@@ -11,12 +11,18 @@ import { FieldError } from '@/components/ui/field'
 import { FUseRenameDocument } from './document-queries'
 import { FDocumentErrorMessage } from './documents-error'
 
+interface IDocumentTitleInputProps {
+  document: TDocumentResponse
+  /** Token of the share link the person entered by. */
+  linkToken?: string
+}
+
 /**
  * The document title as an inline field: saves on Enter or when it loses focus, only when the
  * title changed. For people with the editor role or higher.
  */
-export function DocumentTitleInput({ document }: { document: TDocumentResponse }) {
-  const renameDocument = FUseRenameDocument()
+export function DocumentTitleInput({ document, linkToken }: IDocumentTitleInputProps) {
+  const renameDocument = FUseRenameDocument(linkToken)
   const form = useForm<TUpdateDocumentRequest>({
     resolver: zodResolver(VUpdateDocumentRequestSchema),
     defaultValues: { title: document.title },

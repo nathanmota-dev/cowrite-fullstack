@@ -8,8 +8,9 @@ import {
   RouterProvider,
   useParams,
 } from '@tanstack/react-router'
-import { render, screen } from '@testing-library/react'
+import { render, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
+import { expect } from 'vitest'
 
 function DocumentMarker() {
   const { documentId } = useParams({ strict: false })
@@ -17,8 +18,9 @@ function DocumentMarker() {
 }
 
 /**
- * Renders `VUi` at `/` inside a fresh QueryClient (no retries) and a memory router. `/home` and
- * `/docs/$documentId` render a marker text, so tests can assert where a navigation went.
+ * Renders `VUi` at `/` inside a fresh QueryClient (no retries) and a memory router. `/home`,
+ * `/docs/$documentId` and the auth pages render a marker text, so tests can assert where a
+ * navigation went.
  */
 export async function FRenderWithProviders(VUi: ReactNode) {
   const VQueryClient = new QueryClient({
@@ -31,6 +33,11 @@ export async function FRenderWithProviders(VUi: ReactNode) {
       getParentRoute: () => VRootRoute,
       path: '/home',
       component: () => <p>Página: home</p>,
+    }),
+    createRoute({
+      getParentRoute: () => VRootRoute,
+      path: '/auth/$page',
+      component: () => <p>Página: auth</p>,
     }),
     createRoute({
       getParentRoute: () => VRootRoute,
@@ -48,6 +55,6 @@ export async function FRenderWithProviders(VUi: ReactNode) {
       <RouterProvider router={VRouter as never} />
     </QueryClientProvider>,
   )
-  await screen.findByRole('banner')
+  await waitFor(() => expect(document.body).not.toHaveTextContent(/^$/))
   return { ...VResult, router: VRouter, queryClient: VQueryClient }
 }

@@ -1,4 +1,4 @@
-import { magicLinkClient } from 'better-auth/client/plugins'
+import { anonymousClient, magicLinkClient } from 'better-auth/client/plugins'
 import { createAuthClient } from 'better-auth/react'
 import { VEnv } from '@/env'
 
@@ -9,5 +9,5 @@ import { VEnv } from '@/env'
 export const VAuthClient = createAuthClient({
   baseURL: VEnv.VITE_API_URL,
   basePath: '/api/auth',
-  plugins: [magicLinkClient()],
+  plugins: [magicLinkClient(), anonymousClient()],
 })
