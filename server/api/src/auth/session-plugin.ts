@@ -1,6 +1,8 @@
 import { fromNodeHeaders } from 'better-auth/node'
 import type { FastifyRequest } from 'fastify'
 import { CAppError } from '../common/errors/app-error'
+import { FGetRequestSpan } from '../common/telemetry/fastify-telemetry-plugin'
+import { FWithSpan } from '../common/telemetry/spans'
 import { type TAuthSession, VAuth } from './auth'
 
 declare module 'fastify' {
@@ -15,8 +17,19 @@ declare module 'fastify' {
  * `request.user` and `request.session`, or answers 401 `Unauthorized`.
  */
 export async function FRequireSession(VRequest: FastifyRequest): Promise<void> {
-  const VSessionData = await VAuth.api.getSession({ headers: fromNodeHeaders(VRequest.headers) })
-  if (!VSessionData) throw new CAppError('Unauthorized')
+  const VSessionData = await FWithSpan('auth.require_session', {}, async (VSpan) => {
+    const VLoaded = await VAuth.api.getSession({ headers: fromNodeHeaders(VRequest.headers) })
+    if (!VLoaded) throw new CAppError('Unauthorized')
+
+    const VUserAttributes = {
+      'cowrite.user.id': VLoaded.user.id,
+      'cowrite.user.is_anonymous': Boolean(VLoaded.user.isAnonymous),
+      'cowrite.user.role': VLoaded.user.role ?? 'user',
+    }
+    VSpan.setAttributes(VUserAttributes)
+    FGetRequestSpan(VRequest)?.setAttributes(VUserAttributes)
+    return VLoaded
+  })
 
   VRequest.user = VSessionData.user
   VRequest.session = VSessionData.session

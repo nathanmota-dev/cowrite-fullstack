@@ -1,5 +1,6 @@
 import { fromNodeHeaders } from 'better-auth/node'
 import type { FastifyPluginAsync } from 'fastify'
+import { FExtractPathname, FResolveAuthRoute } from '../common/telemetry/route-normalizer'
 import { VAuth } from './auth'
 
 /**
@@ -22,6 +23,14 @@ export const FAuthRoutes: FastifyPluginAsync = async (VApp) => {
           ...(VHasBody ? { body: JSON.stringify(VRequest.body) } : {}),
         }),
       )
+
+      const VAuthRoute = FResolveAuthRoute(FExtractPathname(VRequest.url))
+      if (VAuthRoute !== '/api/auth/open-api/generate-schema') {
+        const VMeta = { authRoute: VAuthRoute, statusCode: VResponse.status }
+        if (VResponse.status >= 500) VRequest.log.error(VMeta, 'auth request failed')
+        else if (VResponse.status >= 400) VRequest.log.warn(VMeta, 'auth request rejected')
+        else VRequest.log.info(VMeta, 'auth request handled')
+      }
 
       VReply.status(VResponse.status)
       VResponse.headers.forEach((VValue, VKey) => {

@@ -5,8 +5,10 @@ import {
   VUpdateDocumentContentRequestSchema,
 } from '@cowrite/contracts'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
-import { FRequireSession } from '../../auth/session-plugin'
+import { FRequireSession, FSessionUser } from '../../auth/session-plugin'
 import { FErrorResponses } from '../../common/docs/error-responses'
+import { FIncrementDocumentMetric } from '../../common/telemetry/metrics'
+import { FWithSpan } from '../../common/telemetry/spans'
 import { FDocumentAccess, FRequireDocumentRole } from '../../documents/document-access'
 import { FGetDocumentContent, FSaveDocumentContent } from '../../documents/document-content-service'
 
@@ -32,7 +34,12 @@ export const FDocumentContentRoutes: FastifyPluginAsyncZod = async (VApp) => {
         },
       },
     },
-    async (VRequest) => FGetDocumentContent(FDocumentAccess(VRequest).document.id),
+    async (VRequest) => {
+      const VDocumentId = FDocumentAccess(VRequest).document.id
+      return FWithSpan('documents.get_content', { 'cowrite.document.id': VDocumentId }, () =>
+        FGetDocumentContent(VDocumentId),
+      )
+    },
   )
 
   VApp.put(
@@ -53,7 +60,24 @@ export const FDocumentContentRoutes: FastifyPluginAsyncZod = async (VApp) => {
         },
       },
     },
-    async (VRequest) =>
-      FSaveDocumentContent(FDocumentAccess(VRequest).document.id, VRequest.body.content),
+    async (VRequest) => {
+      const VAccess = FDocumentAccess(VRequest)
+      const VResult = await FWithSpan(
+        'documents.save_content',
+        { 'cowrite.document.id': VAccess.document.id },
+        () => FSaveDocumentContent(VAccess.document.id, VRequest.body.content),
+      )
+      FIncrementDocumentMetric('content_saved')
+      VRequest.log.info(
+        {
+          documentId: VAccess.document.id,
+          userId: FSessionUser(VRequest).id,
+          role: VAccess.role,
+          viaLink: Boolean(VRequest.query.link),
+        },
+        'document content saved',
+      )
+      return VResult
+    },
   )
 }

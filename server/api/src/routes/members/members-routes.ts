@@ -10,6 +10,12 @@ import { z } from 'zod'
 import { FRequireAccount, FRequireSession, FSessionUser } from '../../auth/session-plugin'
 import { FErrorResponses } from '../../common/docs/error-responses'
 import { CAppError } from '../../common/errors/app-error'
+import {
+  FIncrementMemberInvited,
+  FIncrementMemberRemoved,
+  FIncrementMemberRoleUpdated,
+} from '../../common/telemetry/metrics'
+import { FWithSpan } from '../../common/telemetry/spans'
 import { FDocumentAccess, FRequireDocumentRole } from '../../documents/document-access'
 import {
   FInviteMember,
@@ -43,7 +49,10 @@ export const FMembersRoutes: FastifyPluginAsyncZod = async (VApp) => {
         },
       },
     },
-    async (VRequest) => FListMembers(VRequest.params.documentId),
+    async (VRequest) =>
+      FWithSpan('sharing.list_members', { 'cowrite.document.id': VRequest.params.documentId }, () =>
+        FListMembers(VRequest.params.documentId),
+      ),
   )
 
   VApp.post(
@@ -69,10 +78,25 @@ export const FMembersRoutes: FastifyPluginAsyncZod = async (VApp) => {
         },
       },
     },
-    async (VRequest, VReply) =>
-      VReply.status(201).send(
-        await FInviteMember(FDocumentAccess(VRequest).document, VRequest.body),
-      ),
+    async (VRequest, VReply) => {
+      const VDocument = FDocumentAccess(VRequest).document
+      const VMember = await FWithSpan(
+        'sharing.invite_member',
+        { 'cowrite.document.id': VDocument.id, 'cowrite.sharing.role': VRequest.body.role },
+        () => FInviteMember(VDocument, VRequest.body),
+      )
+      FIncrementMemberInvited(VMember.role)
+      VRequest.log.info(
+        {
+          documentId: VDocument.id,
+          actorUserId: FSessionUser(VRequest).id,
+          targetUserId: VMember.userId,
+          role: VMember.role,
+        },
+        'document member invited',
+      )
+      return VReply.status(201).send(VMember)
+    },
   )
 
   VApp.patch(
@@ -90,7 +114,27 @@ export const FMembersRoutes: FastifyPluginAsyncZod = async (VApp) => {
         },
       },
     },
-    async (VRequest) => FUpdateMemberRole({ ...VRequest.params, ...VRequest.body }),
+    async (VRequest) => {
+      const VMember = await FWithSpan(
+        'sharing.update_member_role',
+        {
+          'cowrite.document.id': VRequest.params.documentId,
+          'cowrite.sharing.role': VRequest.body.role,
+        },
+        () => FUpdateMemberRole({ ...VRequest.params, ...VRequest.body }),
+      )
+      FIncrementMemberRoleUpdated(VMember.role)
+      VRequest.log.info(
+        {
+          documentId: VRequest.params.documentId,
+          actorUserId: FSessionUser(VRequest).id,
+          targetUserId: VMember.userId,
+          role: VMember.role,
+        },
+        'document member role updated',
+      )
+      return VMember
+    },
   )
 
   VApp.delete(
@@ -114,9 +158,29 @@ export const FMembersRoutes: FastifyPluginAsyncZod = async (VApp) => {
       },
     },
     async (VRequest, VReply) => {
-      const VIsSelf = VRequest.params.userId === FSessionUser(VRequest).id
+      const VActorId = FSessionUser(VRequest).id
+      const VIsSelf = VRequest.params.userId === VActorId
       if (FDocumentAccess(VRequest).role !== 'owner' && !VIsSelf) throw new CAppError('Forbidden')
-      await FRemoveMember(VRequest.params)
+
+      const VRemovalType = VIsSelf ? 'self' : 'owner'
+      await FWithSpan(
+        'sharing.remove_member',
+        {
+          'cowrite.document.id': VRequest.params.documentId,
+          'cowrite.sharing.removal_type': VRemovalType,
+        },
+        () => FRemoveMember(VRequest.params),
+      )
+      FIncrementMemberRemoved(VRemovalType)
+      VRequest.log.info(
+        {
+          documentId: VRequest.params.documentId,
+          actorUserId: VActorId,
+          targetUserId: VRequest.params.userId,
+          removalType: VRemovalType,
+        },
+        'document member removed',
+      )
       return VReply.status(204).send(null)
     },
   )

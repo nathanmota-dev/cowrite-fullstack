@@ -17,6 +17,8 @@
     "dev:api": "turbo run dev --filter=@cowrite/api",
     "db:up": "docker compose up -d postgres",
     "db:down": "docker compose down",
+    "obs:up": "docker compose up -d otel-lgtm",
+    "obs:down": "docker compose stop otel-lgtm",
     "prepare": "git config core.hooksPath .github/hooks"
   },
   "devDependencies": {
