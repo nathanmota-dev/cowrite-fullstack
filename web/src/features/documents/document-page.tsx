@@ -22,6 +22,7 @@ import { FDocumentTitle } from './document-format'
 import { FUseDocument } from './document-queries'
 import { DocumentTitleInput } from './document-title-input'
 import { FDocumentErrorMessage } from './documents-error'
+import { DocumentEditor } from './editor/document-editor'
 
 interface IDocumentPageProps {
   documentId: string
@@ -32,8 +33,8 @@ interface IDocumentPageProps {
 }
 
 /**
- * `/docs/$documentId`: the document's title and, once collaboration exists, its editor. The
- * actions follow the person's role; the API enforces it.
+ * `/docs/$documentId`: the document's title and its editor, read-only below the editor role.
+ * The actions follow the person's role; the API enforces it.
  */
 export function DocumentPage({ documentId, linkToken, guest }: IDocumentPageProps) {
   const navigate = useNavigate()
@@ -122,9 +123,11 @@ export function DocumentPage({ documentId, linkToken, guest }: IDocumentPageProp
               )}
               <RoleBadge role={document.data.role} />
             </div>
-            <div className="flex flex-1 items-center justify-center rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground">
-              O editor chega com a colaboração em tempo real.
-            </div>
+            <DocumentEditor
+              documentId={documentId}
+              linkToken={linkToken}
+              editable={FHasMinRole(document.data.role, 'editor')}
+            />
           </>
         )}
       </main>

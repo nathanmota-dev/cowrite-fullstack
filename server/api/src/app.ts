@@ -10,6 +10,7 @@ import { FRegisterDocs } from './common/docs/register-docs'
 import { FErrorHandler, FNotFoundHandler } from './common/errors/error-handler'
 import { VLoggerOptions } from './common/logging/logger-options'
 import { VEnv } from './config/env'
+import { FDocumentContentRoutes } from './routes/documents/document-content-routes'
 import { FDocumentsRoutes } from './routes/documents/documents-routes'
 import { FHealthRoutes } from './routes/health/health-routes'
 import { FMembersRoutes } from './routes/members/members-routes'
@@ -35,6 +36,7 @@ export function FBuildApp(
   VApp.register(FAuthRoutes)
   VApp.register(FHealthRoutes)
   VApp.register(FDocumentsRoutes, { prefix: '/documents' })
+  VApp.register(FDocumentContentRoutes, { prefix: '/documents/:documentId/content' })
   VApp.register(FMembersRoutes, { prefix: '/documents/:documentId/members' })
   VApp.register(FShareLinksRoutes, { prefix: '/documents/:documentId/share-links' })
 

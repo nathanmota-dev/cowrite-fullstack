@@ -1,10 +1,10 @@
 import { relations } from 'drizzle-orm'
-import { index, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
+import { index, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 import { VUser } from './auth'
 
 /**
- * Documents. The content lives in the collaboration log and snapshots; the title stays here,
- * outside the CRDT, so a list does not load any document. An empty title means untitled.
+ * Documents. The content lives in `document_contents`; the title stays here so a list does not
+ * load any content. An empty title means untitled.
  */
 export const VDocuments = pgTable(
   'documents',
@@ -30,3 +30,21 @@ export const VDocumentsRelations = relations(VDocuments, ({ one }) => ({
 }))
 
 export type TDocumentRow = typeof VDocuments.$inferSelect
+
+/**
+ * Content of a document, as the editor's JSON (`{ type: 'doc', content: [...] }`). One row per
+ * document, created on the first save. Temporary: real-time collaboration replaces it with the
+ * Yjs update log and snapshots.
+ */
+export const VDocumentContents = pgTable('document_contents', {
+  documentId: uuid('document_id')
+    .primaryKey()
+    .references(() => VDocuments.id, { onDelete: 'cascade' }),
+  content: jsonb('content').$type<Record<string, unknown>>().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date()),
+})
+
+export type TDocumentContentRow = typeof VDocumentContents.$inferSelect

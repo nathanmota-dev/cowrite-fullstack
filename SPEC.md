@@ -113,7 +113,9 @@ Rotas do Better Auth em `/api/auth/*`, servidas pela API. Elas respondem e se do
 Rotas em `/documents` (tag `Documents` no Scalar), todas com sessão (criar e listar exigem conta): criar (`POST`), listar (`GET`, paginado, por `updatedAt` desc; `scope=owned` para os meus e `scope=shared` para os que me convidaram), ver (`GET /:documentId`, mínimo `viewer`), renomear (`PATCH /:documentId`, mínimo `editor`) e apagar (`DELETE /:documentId`, só o dono, definitivo). O título é opcional (até 200 caracteres); vazio aparece como "Sem título".
 
 - **`/home`:** abas "Meus documentos" e "Compartilhados comigo" (na URL, `?scope=shared`), com título, quando foi editado, menu de ações, estado vazio e paginação. Nos meus: renomear em diálogo e apagar com confirmação. Nos compartilhados: o dono, o meu papel, renomear (`editor`) e "Sair do documento" com confirmação. "Novo documento" cria um documento vazio e abre.
-- **`/docs/$documentId`:** título editável no lugar (salva ao sair do campo ou com Enter) para `editor` ou acima, "Compartilhar" e "Apagar" para o dono, o meu papel e um espaço reservado para o editor, que chega com a colaboração. Sem acesso, mostra "Documento não encontrado".
+- **`/docs/$documentId`:** título editável no lugar (salva ao sair do campo ou com Enter) para `editor` ou acima, "Compartilhar" e "Apagar" para o dono, o meu papel e o editor do conteúdo. Sem acesso, mostra "Documento não encontrado".
+- **Conteúdo (provisório, até a colaboração):** `GET /documents/:documentId/content` (mínimo `viewer`) e `PUT` (mínimo `editor`, corpo até 1 MiB) leem e substituem o conteúdo inteiro, o JSON do Tiptap, na tabela `document_contents`. Salvar também atualiza o `updatedAt` do documento. Quem salva por último ganha: não há edição simultânea nesta etapa.
+- **Editor:** Tiptap com os blocos da decisão #6 e os atalhos de Markdown do `StarterKit`. Para `editor` ou acima, uma barra fixa no topo (desfazer, refazer, negrito, itálico, código, H1 a H3, listas e bloco de código, cada botão com o atalho numa dica) mostra também o estado: "Alterações não salvas", "Salvando…", "Salvo" ou "Não foi possível salvar" com "Tentar de novo". O conteúdo é salvo sozinho 1,5 s depois da última alteração, ou na hora com Ctrl/⌘+S; uma gravação por vez, e fechar a aba com alteração pendente pede confirmação. Para `commenter` e `viewer` o conteúdo é só leitura, sem barra.
 - O front chama as rotas da API com `FApiRequest` (`web/src/lib/api-client.ts`), que manda o cookie, valida a resposta com o schema do `contracts` e lança `CApiError` com o `code` do erro. Os dados passam pelo TanStack Query (`web/src/features/documents/document-queries.ts`).
 
 ### Compartilhamento
@@ -218,6 +220,7 @@ O documento fica em dois lugares: as edições recentes num log no Postgres, gra
 | `documents`            | id, owner\_id, title, created\_at, updated\_at                                  | Título fica fora do CRDT para listar sem carregar o doc |
 | `document_members`     | document\_id, user\_id, role, created\_at                                      | Permissão explícita                                     |
 | `share_links`          | id, document\_id, token\_hash, role, created\_by, expires\_at, revoked\_at, created\_at | Guarda só o hash do token                               |
+| `document_contents`    | document\_id, content (jsonb), updated\_at                                     | Provisória: o JSON do Tiptap, salvo por REST até a colaboração. Na etapa do tempo real vira `Y.Doc` com `prosemirrorJSONToYDoc` e sai |
 | `doc_updates`          | document\_id, seq (bigserial), update (bytea), created\_at                     | Log que só recebe inserções                             |
 | `doc_snapshots`        | document\_id, upto\_seq, r2\_key, size\_bytes, is\_version, label, created\_at | Metadados; o conteúdo fica no R2                        |
 | `doc_chunks`           | document\_id, block\_id, content, embedding (vector), content\_hash            | Base da IA                                              |
@@ -277,14 +280,16 @@ Um recurso: perguntar sobre os documentos a que o usuário tem acesso e receber 
 
 ## Fases
 
-Cada fase tem uma issue no GitHub que serve de plano de implementação; cada uma depende da anterior.
+Cada fase tem uma issue no GitHub que serve de plano de implementação; cada uma depende da anterior. A colaboração (#3) foi dividida em três etapas: conteúdo por REST, tempo real com uma instância e várias instâncias.
 
 | Fase | Escopo | Issue | Status |
 | ---- | ------ | ----- | ------ |
 | Login | Email e senha, magic link, confirmação, reset, telas de auth | — | Concluída |
 | Documentos | CRUD com papel `owner` e resolvedor de papel | #1 | Concluída |
 | Compartilhamento | Membros, links, convidado anônimo e resolução completa do papel | #2 | Concluída |
-| Colaboração | WebSocket + Yjs, presença, Redis pub/sub e log de updates no Postgres | #3 | A fazer |
+| Conteúdo por REST | Editor Tiptap com barra fixa e conteúdo salvo por `GET`/`PUT` (`document_contents`), sem tempo real | — | Concluída |
+| Tempo real (uma instância) | WebSocket + Yjs, presença, log de updates no Postgres; migra `document_contents` para Yjs | #3 | A fazer |
+| Várias instâncias | Redis pub/sub entre instâncias e revogação de permissão ao vivo (`perm:<docId>`) | #3 | Depois do tempo real |
 | Snapshots e versões | R2, compactação (BullMQ/worker) e histórico de versões | — | Depois da colaboração |
 | IA | Indexação, `POST /ai/ask` com citações | — | Depois |
 | Usuários | CRUD de usuários pelo admin (sessões, `role`) | — | Depois |
