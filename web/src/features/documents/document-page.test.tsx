@@ -1,6 +1,7 @@
 import type { TDocumentResponse } from '@cowrite/contracts'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { VRoleLabels } from '@/features/sharing/share-roles'
 import { CApiError } from '@/lib/api-client'
 import { FRenderWithProviders } from '@/test/render-with-providers'
 import { DocumentPage } from './document-page'
@@ -20,9 +21,18 @@ const VDocument: TDocumentResponse = {
   id: '6f1c2b8e-2d47-4a59-9a77-0d6f6f7a9b10',
   title: 'Plano',
   ownerId: '0b8f8e8a-3c4d-4e5f-8a9b-1c2d3e4f5a6b',
+  ownerName: 'Ana',
   role: 'owner',
   createdAt: '2026-12-11T10:00:00.000Z',
   updatedAt: '2026-12-11T10:00:00.000Z',
+}
+
+const VGuest = { id: 'guest-id', name: 'Coelho Anônimo' }
+
+function FRenderGuest() {
+  return FRenderWithProviders(
+    <DocumentPage documentId={VDocument.id} linkToken="tok" guest={VGuest} />,
+  )
 }
 
 describe('DocumentPage', () => {
@@ -40,7 +50,11 @@ describe('DocumentPage', () => {
     fireEvent.blur(VInput)
 
     await waitFor(() =>
-      expect(FRenameDocument).toHaveBeenCalledWith(VDocument.id, { title: 'Plano final' }),
+      expect(FRenameDocument).toHaveBeenCalledWith(
+        VDocument.id,
+        { title: 'Plano final' },
+        undefined,
+      ),
     )
   })
 
@@ -71,5 +85,66 @@ describe('DocumentPage', () => {
 
     expect(await screen.findByText('Documento não encontrado')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Voltar para meus documentos' })).toBeInTheDocument()
+  })
+
+  it.each([
+    ['owner', true, true],
+    ['editor', true, false],
+    ['commenter', false, false],
+    ['viewer', false, false],
+  ] as const)('shows the %s only the actions of the role', async (VRole, VRenames, VOwns) => {
+    vi.mocked(FGetDocument).mockResolvedValue({ ...VDocument, role: VRole })
+
+    await FRenderWithProviders(<DocumentPage documentId={VDocument.id} />)
+    await screen.findByText(VRoleLabels[VRole])
+
+    expect(screen.queryByLabelText('Título do documento') !== null).toBe(VRenames)
+    expect(screen.queryByRole('button', { name: 'Compartilhar' }) !== null).toBe(VOwns)
+    expect(screen.queryByRole('button', { name: 'Apagar' }) !== null).toBe(VOwns)
+    expect(screen.queryByText(/Você está como/)).not.toBeInTheDocument()
+  })
+
+  describe('guest by link', () => {
+    it('sees who they are and how to create an account, and no account actions', async () => {
+      vi.mocked(FGetDocument).mockResolvedValue({ ...VDocument, role: 'viewer' })
+
+      await FRenderGuest()
+      await screen.findByText('Leitor')
+
+      expect(FGetDocument).toHaveBeenCalledWith(VDocument.id, 'tok')
+      expect(screen.getByRole('note')).toHaveTextContent('Você está como Coelho Anônimo')
+      expect(screen.getByRole('link', { name: 'Criar conta' })).toHaveAttribute(
+        'href',
+        '/auth/register',
+      )
+      expect(screen.getByRole('link', { name: 'Entrar' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Sair' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('link', { name: 'Meus documentos' })).not.toBeInTheDocument()
+    })
+
+    it('renames with the link token', async () => {
+      vi.mocked(FGetDocument).mockResolvedValue({ ...VDocument, role: 'editor' })
+      vi.mocked(FRenameDocument).mockResolvedValue({ ...VDocument, role: 'editor', title: 'X' })
+
+      await FRenderGuest()
+      const VInput = await screen.findByLabelText('Título do documento')
+      fireEvent.change(VInput, { target: { value: 'X' } })
+      fireEvent.blur(VInput)
+
+      await waitFor(() =>
+        expect(FRenameDocument).toHaveBeenCalledWith(VDocument.id, { title: 'X' }, 'tok'),
+      )
+    })
+
+    it('is told that the link may be revoked or expired', async () => {
+      vi.mocked(FGetDocument).mockRejectedValue(
+        new CApiError('DocumentNotFound', 'Document not found.', 404),
+      )
+
+      await FRenderGuest()
+
+      expect(await screen.findByText(/expirado ou sido revogado/)).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Entrar com uma conta' })).toBeInTheDocument()
+    })
   })
 })

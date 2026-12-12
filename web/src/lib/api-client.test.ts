@@ -7,6 +7,7 @@ const VDocument = {
   id: '6f1c2b8e-2d47-4a59-9a77-0d6f6f7a9b10',
   title: 'Plano',
   ownerId: '0b8f8e8a-3c4d-4e5f-8a9b-1c2d3e4f5a6b',
+  ownerName: 'Ana',
   role: 'owner',
   createdAt: '2026-12-11T10:00:00.000Z',
   updatedAt: '2026-12-11T10:00:00.000Z',

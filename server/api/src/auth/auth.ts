@@ -1,7 +1,7 @@
 import { drizzleAdapter } from '@better-auth/drizzle-adapter'
 import { betterAuth } from 'better-auth'
 import { createAuthMiddleware } from 'better-auth/api'
-import { magicLink, openAPI } from 'better-auth/plugins'
+import { anonymous, magicLink, openAPI } from 'better-auth/plugins'
 import { VEnv } from '../config/env'
 import { VDb } from '../db'
 import { VAccount, VSession, VUser, VVerification } from '../db/schema'
@@ -11,10 +11,11 @@ import {
   FResetPasswordTemplate,
   FVerifyEmailTemplate,
 } from '../lib/email/templates'
+import { FGuestName } from './guest-name'
 
 /**
- * Better Auth instance: email + password (verified email required) and magic link. Served
- * under `/api/auth/*` by `FAuthRoutes`. The emails are not awaited on purpose (see `FSendEmail`).
+ * Better Auth instance: email + password (verified email required), magic link and
+ * anonymous guests (share links). Served under `/api/auth/*` by `FAuthRoutes`. The emails are not awaited on purpose (see `FSendEmail`).
  */
 export const VAuth = betterAuth({
   appName: 'Cowrite',
@@ -66,6 +67,14 @@ export const VAuth = betterAuth({
       sendMagicLink: async ({ email: VEmail, url: VUrl }) => {
         void FSendEmail(FMagicLinkTemplate(VEmail, VUrl))
       },
+    }),
+    // The guest's email is unique and can never receive mail:
+    // `<random id>@anonymous.placeholder.invalid`.
+    anonymous({
+      generateName: FGuestName,
+      // Nothing to move yet: a guest owns no document. The plugin deletes the guest after the
+      // link; the collaboration phase carries the authorship in the CRDT over to the account.
+      onLinkAccount: async () => {},
     }),
     openAPI({ disableDefaultReference: true }),
   ],

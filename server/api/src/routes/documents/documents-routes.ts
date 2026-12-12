@@ -1,47 +1,34 @@
 import {
   FPaginatedResponseSchema,
   VCreateDocumentRequestSchema,
+  VDocumentAccessQuerySchema,
   VDocumentParamsSchema,
   VDocumentResponseSchema,
   VListDocumentsQuerySchema,
   VUpdateDocumentRequestSchema,
 } from '@cowrite/contracts'
-import type { FastifyRequest } from 'fastify'
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
-import { FRequireSession } from '../../auth/session-plugin'
+import { FRequireAccount, FRequireSession, FSessionUser } from '../../auth/session-plugin'
 import { FErrorResponses } from '../../common/docs/error-responses'
-import { FRequireDocumentRole } from '../../documents/document-access'
+import { FDocumentAccess, FRequireDocumentRole } from '../../documents/document-access'
 import {
   FCreateDocument,
   FDeleteDocument,
   FListOwnedDocuments,
+  FListSharedDocuments,
   FRenameDocument,
   FToDocumentResponse,
 } from '../../documents/documents-service'
 
 const VNotFound = 'No document with this id that you can access (`DocumentNotFound`).'
-
-/**
- * The document and role loaded by `FRequireDocumentRole`.
- */
-function FDocumentAccess(VRequest: FastifyRequest) {
-  if (!VRequest.document || !VRequest.documentRole) {
-    throw new Error('FRequireDocumentRole must run before this handler')
-  }
-  return { document: VRequest.document, role: VRequest.documentRole }
-}
-
-function FUserId(VRequest: FastifyRequest): string {
-  if (!VRequest.user) throw new Error('FRequireSession must run before this handler')
-  return VRequest.user.id
-}
+const VAccountRequired = 'Guests need an account for this (`AccountRequired`).'
 
 export const FDocumentsRoutes: FastifyPluginAsyncZod = async (VApp) => {
   VApp.post(
     '/',
     {
-      preHandler: FRequireSession,
+      preHandler: [FRequireSession, FRequireAccount],
       schema: {
         tags: ['Documents'],
         summary: 'Create a document',
@@ -50,32 +37,43 @@ export const FDocumentsRoutes: FastifyPluginAsyncZod = async (VApp) => {
         body: VCreateDocumentRequestSchema,
         response: {
           201: VDocumentResponseSchema.describe('The created document.'),
-          ...FErrorResponses({ 400: true, 401: true }),
+          ...FErrorResponses({ 400: true, 401: true, 403: VAccountRequired }),
         },
       },
     },
-    async (VRequest, VReply) =>
-      VReply.status(201).send(
-        await FCreateDocument({ ownerId: FUserId(VRequest), title: VRequest.body.title }),
-      ),
+    async (VRequest, VReply) => {
+      const VOwner = FSessionUser(VRequest)
+      return VReply.status(201).send(
+        await FCreateDocument({
+          ownerId: VOwner.id,
+          ownerName: VOwner.name,
+          title: VRequest.body.title,
+        }),
+      )
+    },
   )
 
   VApp.get(
     '/',
     {
-      preHandler: FRequireSession,
+      preHandler: [FRequireSession, FRequireAccount],
       schema: {
         tags: ['Documents'],
         summary: 'List my documents',
-        description: 'Documents the signed-in user owns, most recently changed first.',
+        description:
+          'Documents the signed-in user owns (`scope=owned`) or was invited to (`scope=shared`), most recently changed first. Documents opened by a share link are not listed.',
         querystring: VListDocumentsQuerySchema,
         response: {
           200: FPaginatedResponseSchema(VDocumentResponseSchema).describe('A page of documents.'),
-          ...FErrorResponses({ 400: true, 401: true }),
+          ...FErrorResponses({ 400: true, 401: true, 403: VAccountRequired }),
         },
       },
     },
-    async (VRequest) => FListOwnedDocuments({ userId: FUserId(VRequest), ...VRequest.query }),
+    async (VRequest) => {
+      const { scope: VScope, ...VPage } = VRequest.query
+      const FList = VScope === 'shared' ? FListSharedDocuments : FListOwnedDocuments
+      return FList({ userId: FSessionUser(VRequest).id, ...VPage })
+    },
   )
 
   VApp.get(
@@ -85,17 +83,16 @@ export const FDocumentsRoutes: FastifyPluginAsyncZod = async (VApp) => {
       schema: {
         tags: ['Documents'],
         summary: 'Get a document',
+        description: 'Guests read it too, with the token of a share link in `link`.',
         params: VDocumentParamsSchema,
+        querystring: VDocumentAccessQuerySchema,
         response: {
           200: VDocumentResponseSchema.describe('The document, with your role in it.'),
           ...FErrorResponses({ 400: true, 401: true, 403: true, 404: VNotFound }),
         },
       },
     },
-    async (VRequest) => {
-      const { document: VDocument, role: VRole } = FDocumentAccess(VRequest)
-      return FToDocumentResponse(VDocument, VRole)
-    },
+    async (VRequest) => FToDocumentResponse(FDocumentAccess(VRequest)),
   )
 
   VApp.patch(
@@ -107,6 +104,7 @@ export const FDocumentsRoutes: FastifyPluginAsyncZod = async (VApp) => {
         summary: 'Rename a document',
         description: 'Needs the editor role or higher.',
         params: VDocumentParamsSchema,
+        querystring: VDocumentAccessQuerySchema,
         body: VUpdateDocumentRequestSchema,
         response: {
           200: VDocumentResponseSchema.describe('The renamed document.'),
@@ -115,9 +113,9 @@ export const FDocumentsRoutes: FastifyPluginAsyncZod = async (VApp) => {
       },
     },
     async (VRequest) => {
-      const { document: VDocument, role: VRole } = FDocumentAccess(VRequest)
-      const VRow = await FRenameDocument(VDocument.id, VRequest.body.title)
-      return FToDocumentResponse(VRow, VRole)
+      const VAccess = FDocumentAccess(VRequest)
+      const VRow = await FRenameDocument(VAccess.document.id, VRequest.body.title)
+      return FToDocumentResponse({ ...VAccess, document: VRow })
     },
   )
 

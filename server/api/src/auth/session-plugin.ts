@@ -21,3 +21,20 @@ export async function FRequireSession(VRequest: FastifyRequest): Promise<void> {
   VRequest.user = VSessionData.user
   VRequest.session = VSessionData.session
 }
+
+/**
+ * `preHandler` for what a guest (anonymous session of a share link) cannot do. Runs after
+ * `FRequireSession`; answers 403 `AccountRequired`.
+ */
+export async function FRequireAccount(VRequest: FastifyRequest): Promise<void> {
+  if (!VRequest.user) throw new CAppError('Unauthorized')
+  if (VRequest.user.isAnonymous) throw new CAppError('AccountRequired')
+}
+
+/**
+ * The user loaded by `FRequireSession`, for the handlers that run after it.
+ */
+export function FSessionUser(VRequest: FastifyRequest): TAuthSession['user'] {
+  if (!VRequest.user) throw new Error('FRequireSession must run before this handler')
+  return VRequest.user
+}

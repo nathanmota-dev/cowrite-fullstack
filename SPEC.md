@@ -88,7 +88,8 @@ Toda conexão tem uma identidade e um papel, com ou sem login. Login só é exig
 ### Identidade
 
 - Usuário logado: sessão do Better Auth em cookie (dura 7 dias e é renovada a cada 1 dia de uso).
-- Convidado: o plugin anônimo do Better Auth cria um usuário `isAnonymous` com nome de animal e cor sorteados. Se ele criar conta depois, a sessão é vinculada e o histórico de autoria se mantém.
+- Convidado: quem abre um link de compartilhamento sem sessão entra pelo plugin anônimo do Better Auth, que cria um usuário `isAnonymous` com um nome de animal sorteado ("Coelho Anônimo") e um email único que não recebe mensagens (`@anonymous.placeholder.invalid`). Ele só acessa documentos pelo link: não cria nem lista documentos, não usa IA e não pode ser convidado (`FRequireAccount` responde `403 AccountRequired`). Se ele entrar ou criar conta depois, o usuário anônimo é apagado e a sessão passa a ser a da conta; levar a autoria das edições junto fica para a colaboração.
+- Cor de presença: derivada do id do usuário (`FPresenceColor`, de `presence-1` a `presence-6`), igual para contas e convidados, sem coluna no banco.
 - Front e API no mesmo domínio-pai (`app.nathanmota.dev` e `api.nathanmota.dev`, com a colaboração em `/collab`) para o cookie chegar no handshake do WebSocket sem virar cookie de terceiros.
 
 ### Login
@@ -104,16 +105,28 @@ Rotas do Better Auth em `/api/auth/*`, servidas pela API. Elas respondem e se do
 - **Tela de login (`/auth/login`):** email e senha por padrão; um botão troca para magic link (só o email) e, depois do envio, a tela pede para conferir o email, com reenvio liberado a cada 30 s. Tem link para o cadastro.
 - **Tela de cadastro (`/auth/register`):** nome (opcional), email e senha (8 a 128 caracteres, os limites da API). Depois do envio, a tela pede para confirmar o email, com reenvio; o link de confirmação entra e leva para `/home`. Como a API responde igual para email já cadastrado, a tela também não diferencia.
 - **Formulários:** React Hook Form com os schemas Zod do `contracts` (`VSignInRequestSchema`, `VMagicLinkRequestSchema`, `VSignUpRequestSchema`). Erro de validação aparece embaixo do campo; erro da API (inclusive o `?error=` de um magic link que falhou) aparece num toast.
-- As duas telas ficam sob a rota `/auth`, que monta o layout com o carrossel uma vez só. Quem já tem sessão é mandado para `/home`. O front usa o client do Better Auth (`web/src/lib/auth-client.ts`).
-- **Depois do login:** senha, magic link e confirmação de email levam para `/home` (`VAfterSignInPath`). `/home` exige sessão e, sem ela, manda para `/auth/login`.
+- As duas telas ficam sob a rota `/auth`, que monta o layout com o carrossel uma vez só. Quem já tem sessão é mandado para `/home`, menos o convidado, que pode entrar ou criar conta. O front usa o client do Better Auth (`web/src/lib/auth-client.ts`).
+- **Depois do login:** senha, magic link e confirmação de email levam para `/home` (`VAfterSignInPath`). `/home` exige uma conta: sem sessão, ou como convidado, manda para `/auth/login`.
 
 ### Documentos
 
-Rotas em `/documents` (tag `Documents` no Scalar), todas com login: criar (`POST`), listar os meus (`GET`, paginado, por `updatedAt` desc), ver (`GET /:documentId`, mínimo `viewer`), renomear (`PATCH /:documentId`, mínimo `editor`) e apagar (`DELETE /:documentId`, só o dono, definitivo). O título é opcional (até 200 caracteres); vazio aparece como "Sem título".
+Rotas em `/documents` (tag `Documents` no Scalar), todas com sessão (criar e listar exigem conta): criar (`POST`), listar (`GET`, paginado, por `updatedAt` desc; `scope=owned` para os meus e `scope=shared` para os que me convidaram), ver (`GET /:documentId`, mínimo `viewer`), renomear (`PATCH /:documentId`, mínimo `editor`) e apagar (`DELETE /:documentId`, só o dono, definitivo). O título é opcional (até 200 caracteres); vazio aparece como "Sem título".
 
-- **`/home`:** lista "Meus documentos" com título, quando foi editado, menu de ações (renomear em diálogo, apagar com confirmação), estado vazio e paginação. "Novo documento" cria um documento vazio e abre.
-- **`/docs/$documentId`:** título editável no lugar (salva ao sair do campo ou com Enter) para `editor` ou acima, "Apagar" para o dono e um espaço reservado para o editor, que chega com a colaboração. Sem acesso, mostra "Documento não encontrado".
+- **`/home`:** abas "Meus documentos" e "Compartilhados comigo" (na URL, `?scope=shared`), com título, quando foi editado, menu de ações, estado vazio e paginação. Nos meus: renomear em diálogo e apagar com confirmação. Nos compartilhados: o dono, o meu papel, renomear (`editor`) e "Sair do documento" com confirmação. "Novo documento" cria um documento vazio e abre.
+- **`/docs/$documentId`:** título editável no lugar (salva ao sair do campo ou com Enter) para `editor` ou acima, "Compartilhar" e "Apagar" para o dono, o meu papel e um espaço reservado para o editor, que chega com a colaboração. Sem acesso, mostra "Documento não encontrado".
 - O front chama as rotas da API com `FApiRequest` (`web/src/lib/api-client.ts`), que manda o cookie, valida a resposta com o schema do `contracts` e lança `CApiError` com o `code` do erro. Os dados passam pelo TanStack Query (`web/src/features/documents/document-queries.ts`).
+
+### Compartilhamento
+
+Rotas da tag `Sharing` no Scalar. Só o dono compartilha; papéis concedidos: `editor`, `commenter` e `viewer`, nunca `owner`.
+
+- **Membros** (`/documents/:documentId/members`): listar, convidar por email (`POST`, que troca o papel se a pessoa já é membro), mudar o papel e remover. Um membro pode remover a si mesmo (sair).
+- **Convite só para conta existente:** email sem conta responde `404 UserNotFound`, e o dono manda um link. Nenhum email é enviado.
+- **Links** (`/documents/:documentId/share-links`): criar com papel e validade opcional (1 a 365 dias), listar os ativos e revogar. O token (32 bytes aleatórios) aparece uma vez, na resposta da criação; o banco guarda só o SHA-256, e o log da API esconde o `?link=`.
+- **Entrar por link:** `/docs/<id>?link=<token>`. O front repassa o `link` nas chamadas do documento. Sem sessão, entra como convidado e vê uma faixa com o nome e "Criar conta".
+- **"Compartilhados comigo" = convites:** abrir um documento por link não o coloca na lista.
+- **Tela:** o diálogo "Compartilhar", na página do documento, convida, troca papéis, remove, cria e revoga links. A URL de um link novo some quando o diálogo fecha.
+- **Aviso de mudança:** toda mudança de membro, revogação de link e exclusão do documento chama `FNotifyPermissionChanged` (`server/api/src/documents/permission-events.ts`). Ainda não faz nada: a colaboração troca o miolo para publicar `perm:<docId>` no Redis.
 
 ### Papel global do usuário
 
@@ -141,7 +154,7 @@ Vale o maior papel que se aplicar:
 
 ### Onde a regra é aplicada
 
-- API: o `preHandler` `FRequireDocumentRole(<papel mínimo>)` (`server/api/src/documents/document-access.ts`) roda depois do `FRequireSession`, resolve o papel com `FResolveDocumentRole` e cada rota declara o mínimo exigido. Nenhum handler checa `owner_id` por conta própria. Quem não tem papel nenhum recebe `404 DocumentNotFound`, para não revelar que o documento existe; quem tem papel abaixo do mínimo recebe `403 Forbidden`.
+- API: o `preHandler` `FRequireDocumentRole(<papel mínimo>)` (`server/api/src/documents/document-access.ts`) roda depois do `FRequireSession`, resolve o papel com `FResolveDocumentRole` (dono, membro e link numa consulta só; o token vem de `?link=`) e cada rota declara o mínimo exigido. Nenhum handler checa `owner_id` por conta própria. Quem não tem papel nenhum recebe `404 DocumentNotFound`, para não revelar que o documento existe; quem tem papel abaixo do mínimo recebe `403 Forbidden`.
 - Colaboração: o papel é resolvido no upgrade HTTP do WebSocket e fica preso à conexão. Updates vindos de `viewer` ou `commenter` são descartados no servidor e a conexão recebe um aviso. Se a permissão for revogada, a API publica `perm:<docId>` no Redis e o servidor de colaboração derruba ou rebaixa as conexões afetadas.
 
 ## Colaboração em tempo real
@@ -203,12 +216,12 @@ O documento fica em dois lugares: as edições recentes num log no Postgres, gra
 | Tabela                 | Campos principais                                                              | Observação                                              |
 | ---------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------- |
 | `documents`            | id, owner\_id, title, created\_at, updated\_at                                  | Título fica fora do CRDT para listar sem carregar o doc |
-| `document_members`     | document\_id, user\_id, role                                                   | Permissão explícita                                     |
-| `share_links`          | id, document\_id, token\_hash, role, expires\_at, revoked\_at                  | Guarda só o hash do token                               |
+| `document_members`     | document\_id, user\_id, role, created\_at                                      | Permissão explícita                                     |
+| `share_links`          | id, document\_id, token\_hash, role, created\_by, expires\_at, revoked\_at, created\_at | Guarda só o hash do token                               |
 | `doc_updates`          | document\_id, seq (bigserial), update (bytea), created\_at                     | Log que só recebe inserções                             |
 | `doc_snapshots`        | document\_id, upto\_seq, r2\_key, size\_bytes, is\_version, label, created\_at | Metadados; o conteúdo fica no R2                        |
 | `doc_chunks`           | document\_id, block\_id, content, embedding (vector), content\_hash            | Base da IA                                              |
-| `user`                 | id (uuid), name, email, email\_verified, image, role (`user` \| `admin`), created\_at, updated\_at | Tabela do Better Auth; `name` vazio = sem nome          |
+| `user`                 | id (uuid), name, email, email\_verified, image, role (`user` \| `admin`), is\_anonymous, created\_at, updated\_at | Tabela do Better Auth; `name` vazio = sem nome; `is_anonymous` = convidado |
 | `session`              | id, user\_id, token, expires\_at, ip\_address, user\_agent                     | Tabela do Better Auth                                   |
 | `account`              | id, user\_id, provider\_id, account\_id, password, ...                         | Tabela do Better Auth; a senha (scrypt) fica aqui, com `provider_id = credential` |
 | `verification`         | id, identifier, value, expires\_at                                             | Tokens de uso único: confirmação de email, magic link e reset de senha |
@@ -270,8 +283,8 @@ Cada fase tem uma issue no GitHub que serve de plano de implementação; cada um
 | ---- | ------ | ----- | ------ |
 | Login | Email e senha, magic link, confirmação, reset, telas de auth | — | Concluída |
 | Documentos | CRUD com papel `owner` e resolvedor de papel | #1 | Concluída |
-| Compartilhamento | Membros, links, convidado anônimo e resolução completa do papel | #2 | A fazer (depende da #1) |
-| Colaboração | WebSocket + Yjs, presença, Redis pub/sub e log de updates no Postgres | #3 | A fazer (depende da #2) |
+| Compartilhamento | Membros, links, convidado anônimo e resolução completa do papel | #2 | Concluída |
+| Colaboração | WebSocket + Yjs, presença, Redis pub/sub e log de updates no Postgres | #3 | A fazer |
 | Snapshots e versões | R2, compactação (BullMQ/worker) e histórico de versões | — | Depois da colaboração |
 | IA | Indexação, `POST /ai/ask` com citações | — | Depois |
 | Usuários | CRUD de usuários pelo admin (sessões, `role`) | — | Depois |

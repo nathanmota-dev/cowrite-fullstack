@@ -61,3 +61,18 @@ export async function FCreateSignedInUser(VApp: FastifyInstance, VEmail: string)
   const VSession = await FGetSession(VApp, VCookie)
   return { cookie: VCookie, userId: VSession.json<{ user: { id: string } }>().user.id }
 }
+
+/**
+ * Signs in a guest, as the web app does when someone opens a share link without a session.
+ */
+export async function FCreateGuest(VApp: FastifyInstance) {
+  const VResponse = await FPostJson(VApp, '/api/auth/sign-in/anonymous', {})
+  expect(VResponse.statusCode).toBe(200)
+  const VUserData = VResponse.json<{ user: { id: string; name: string; email: string } }>().user
+  return {
+    cookie: FCookieHeader(VResponse),
+    userId: VUserData.id,
+    name: VUserData.name,
+    email: VUserData.email,
+  }
+}

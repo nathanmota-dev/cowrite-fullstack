@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { LogOutIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
@@ -7,27 +8,41 @@ import { VAuthClient } from '@/lib/auth-client'
 
 /**
  * Header of the signed-in pages: the logo (back to the documents list), the page's own actions
- * and the sign-out button.
+ * and the sign-out button. A guest has no list and no account, so it links to the landing page
+ * and to the login instead.
  */
-export function AppHeader({ children }: { children?: ReactNode }) {
+export function AppHeader({ children, isGuest }: { children?: ReactNode; isGuest?: boolean }) {
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
 
   async function signOut() {
     await VAuthClient.signOut()
     await navigate({ to: '/' })
+    // The next person to sign in here must not see this person's documents.
+    queryClient.clear()
   }
 
   return (
-    <header className="flex h-16 shrink-0 items-center justify-between gap-4 border-b px-6">
-      <Link to="/home" aria-label="Meus documentos" className="rounded-md">
+    <header className="flex h-16 shrink-0 items-center justify-between gap-4 border-b px-4 sm:px-6">
+      <Link
+        to={isGuest ? '/' : '/home'}
+        aria-label={isGuest ? 'Cowrite' : 'Meus documentos'}
+        className="rounded-md"
+      >
         <Logo />
       </Link>
       <div className="flex items-center gap-2">
         {children}
-        <Button variant="ghost" onClick={signOut}>
-          <LogOutIcon data-icon="inline-start" />
-          Sair
-        </Button>
+        {isGuest ? (
+          <Button variant="ghost" asChild>
+            <Link to="/auth/login">Entrar</Link>
+          </Button>
+        ) : (
+          <Button variant="ghost" onClick={signOut}>
+            <LogOutIcon data-icon="inline-start" />
+            <span className="max-sm:sr-only">Sair</span>
+          </Button>
+        )}
       </div>
     </header>
   )

@@ -1,8 +1,30 @@
 import { createFileRoute } from '@tanstack/react-router'
+import { z } from 'zod'
 import { FRequireSession } from '@/features/auth/require-session'
 import { DocumentsPage } from '@/features/documents/documents-page'
 
-export const Route = createFileRoute('/home')({
-  beforeLoad: FRequireSession,
-  component: DocumentsPage,
+const VHomeSearchSchema = z.object({
+  // Open tab. In the URL so that refresh and back keep it.
+  scope: z.enum(['owned', 'shared']).optional().catch(undefined),
 })
+
+export const Route = createFileRoute('/home')({
+  validateSearch: VHomeSearchSchema,
+  beforeLoad: FRequireSession,
+  component: HomeRoute,
+})
+
+function HomeRoute() {
+  const { scope = 'owned' } = Route.useSearch()
+  const { session } = Route.useRouteContext()
+  const navigate = Route.useNavigate()
+  return (
+    <DocumentsPage
+      userId={session.user.id}
+      scope={scope}
+      onScopeChange={(VScope) =>
+        navigate({ search: VScope === 'owned' ? {} : { scope: VScope }, replace: true })
+      }
+    />
+  )
+}

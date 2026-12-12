@@ -7,3 +7,7 @@ afterEach(() => cleanup())
 
 // jsdom has no scrolling; the router restores the scroll position on every navigation.
 window.scrollTo = () => {}
+
+// jsdom lacks what Radix Select needs to open.
+Element.prototype.scrollIntoView = () => {}
+Element.prototype.hasPointerCapture = () => false
