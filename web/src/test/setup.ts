@@ -4,3 +4,6 @@ import { afterEach } from 'vitest'
 
 // Vitest runs without globals, so Testing Library does not unmount between tests on its own.
 afterEach(() => cleanup())
+
+// jsdom has no scrolling; the router restores the scroll position on every navigation.
+window.scrollTo = () => {}
