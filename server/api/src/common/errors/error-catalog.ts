@@ -13,6 +13,7 @@ export const VErrorCatalog: Record<TErrorCode, IErrorDefinition> = {
   Unauthorized: { status: 401, message: 'Authentication is required.' },
   Forbidden: { status: 403, message: 'You are not allowed to perform this action.' },
   RouteNotFound: { status: 404, message: 'Route not found.' },
+  DocumentNotFound: { status: 404, message: 'Document not found.' },
   Conflict: { status: 409, message: 'The request conflicts with the current state.' },
   InternalError: { status: 500, message: 'An unexpected error occurred.' },
 }

@@ -17,7 +17,10 @@ async function FDocsPlugin(VApp: FastifyInstance) {
         title: 'Cowrite API',
         version: '0.1.0',
       },
-      tags: [{ name: 'Health', description: 'Service status.' }],
+      tags: [
+        { name: 'Health', description: 'Service status.' },
+        { name: 'Documents', description: 'Create, list, rename and delete documents.' },
+      ],
     },
     transform: jsonSchemaTransform,
     transformObject: jsonSchemaTransformObject,

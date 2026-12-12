@@ -46,3 +46,18 @@ export function FPostJson(VApp: FastifyInstance, VUrl: string, VPayload: object,
 export function FGetSession(VApp: FastifyInstance, VCookie: string) {
   return VApp.inject({ method: 'GET', url: '/api/auth/get-session', headers: { cookie: VCookie } })
 }
+
+/**
+ * Creates a verified account through the real sign-up flow and returns its session cookie and
+ * user id. Needs `FSendEmail` mocked in the test file.
+ */
+export async function FCreateSignedInUser(VApp: FastifyInstance, VEmail: string) {
+  await FPostJson(VApp, '/api/auth/sign-up/email', {
+    email: VEmail,
+    password: 'correct-horse-battery',
+  })
+  const { path: VPath } = await FWaitForEmail(VEmail, /Confirme/)
+  const VCookie = FCookieHeader(await VApp.inject({ method: 'GET', url: VPath }))
+  const VSession = await FGetSession(VApp, VCookie)
+  return { cookie: VCookie, userId: VSession.json<{ user: { id: string } }>().user.id }
+}

@@ -9,6 +9,7 @@ export const VErrorCodeSchema = z.enum([
   'Unauthorized',
   'Forbidden',
   'RouteNotFound',
+  'DocumentNotFound',
   'Conflict',
   'InternalError',
 ])
