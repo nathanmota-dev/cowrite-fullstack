@@ -2,6 +2,8 @@ import { FHasMinRole, type TDocumentRole, VDocumentRoleRank } from '@cowrite/con
 import { and, eq } from 'drizzle-orm'
 import type { FastifyRequest } from 'fastify'
 import { CAppError } from '../common/errors/app-error'
+import { FGetRequestSpan } from '../common/telemetry/fastify-telemetry-plugin'
+import { FWithSpan } from '../common/telemetry/spans'
 import { VDb } from '../db'
 import { type TDocumentRow, VDocumentMembers, VDocuments, VShareLinks, VUser } from '../db/schema'
 import { FActiveLinkCondition, FHashLinkToken } from './share-links-service'
@@ -91,13 +93,36 @@ export function FRequireDocumentRole(VMinRole: TDocumentRole) {
     // Not every route declares the query, so it may be unvalidated here (`?link=a&link=b`).
     const { link: VLink } = VRequest.query as { link?: unknown }
 
-    const VAccess = await FResolveDocumentRole({
-      documentId: VDocumentId,
-      userId: VRequest.user.id,
-      linkToken: typeof VLink === 'string' ? VLink : undefined,
-    })
-    if (!VAccess) throw new CAppError('DocumentNotFound')
-    if (!FHasMinRole(VAccess.role, VMinRole)) throw new CAppError('Forbidden')
+    const VLinkToken = typeof VLink === 'string' ? VLink : undefined
+    const VViaLink = Boolean(VLinkToken)
+
+    const VAccess = await FWithSpan(
+      'auth.resolve_document_role',
+      {
+        'cowrite.document.id': VDocumentId,
+        'cowrite.document.required_role': VMinRole,
+        'cowrite.document.via_link': VViaLink,
+      },
+      async (VSpan) => {
+        const VResolved = await FResolveDocumentRole({
+          documentId: VDocumentId,
+          userId: VRequest.user?.id ?? '',
+          linkToken: VLinkToken,
+        })
+        if (!VResolved) {
+          VSpan.setAttribute('cowrite.document.resolved_role', 'none')
+          throw new CAppError('DocumentNotFound')
+        }
+        VSpan.setAttribute('cowrite.document.resolved_role', VResolved.role)
+        FGetRequestSpan(VRequest)?.setAttributes({
+          'cowrite.document.id': VDocumentId,
+          'cowrite.document.role': VResolved.role,
+          'cowrite.document.via_link': VViaLink,
+        })
+        if (!FHasMinRole(VResolved.role, VMinRole)) throw new CAppError('Forbidden')
+        return VResolved
+      },
+    )
 
     VRequest.documentAccess = VAccess
   }

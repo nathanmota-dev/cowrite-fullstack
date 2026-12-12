@@ -14,6 +14,23 @@ const VEnvSchema = z.object({
     .optional()
     .transform((VValue) => VValue || undefined),
   EMAIL_FROM: z.string().default('Cowrite <onboarding@resend.dev>'),
+  OTEL_SERVICE_NAME: z.string().min(1).default('cowrite-api'),
+  // Empty means unset: in development the telemetry SDK defaults to http://localhost:4318.
+  OTEL_EXPORTER_OTLP_ENDPOINT: z
+    .string()
+    .optional()
+    .transform((VValue) => VValue || undefined)
+    .pipe(z.url().optional()),
+  OTEL_SDK_DISABLED: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((VValue) => VValue === 'true'),
+  OTEL_METRIC_EXPORT_INTERVAL: z
+    .string()
+    .optional()
+    .transform((VValue) => (VValue ? Number(VValue) : undefined))
+    .pipe(z.number().int().min(1000).optional()),
+  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
 })
 
 export const VEnv = VEnvSchema.parse(process.env)

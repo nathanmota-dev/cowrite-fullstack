@@ -65,7 +65,7 @@ TypeScript em tudo, com um pacote compartilhado de schemas Zod (`contracts`) par
 | Banco              | PostgreSQL + Drizzle + pgvector           | Metadados, permissões, log de updates recentes e embeddings                                   |
 | Arquivos           | Cloudflare R2 (SDK do S3)                 | Snapshots e versões dos documentos; plano gratuito                                            |
 | Cache e mensageria | Redis: pub/sub + BullMQ                   | Já usado no Ticketer; uma dependência a menos                                                 |
-| Observabilidade    | OpenTelemetry                             | Traces da API, do AI Service e do worker                                                      |
+| Observabilidade    | OpenTelemetry + Grafana LGTM              | Traces, métricas e logs estruturados da API (e futuramente AI Service e worker) via OTLP     |
 | Infra local        | Docker Compose                            | Postgres, Redis, MinIO no lugar do R2 e duas instâncias da API                                |
 
 
@@ -274,9 +274,11 @@ Um recurso: perguntar sobre os documentos a que o usuário tem acesso e receber 
 
 ### Observabilidade (OpenTelemetry)
 
-- Traces: requisições da API, jobs do BullMQ e spans manuais no servidor de colaboração para o upgrade (auth + carregamento) e a gravação em lote.
-- Métricas: conexões abertas, salas ativas, updates por segundo, tamanho do buffer de gravação, latência de propagação e fila do BullMQ.
-- Logs estruturados (pino) com trace id.
+Implementada na API com envio via OTLP/HTTP Protobuf para a stack Grafana LGTM (`grafana/otel-lgtm` no `docker-compose.yml`, porta `3001`, via `pnpm obs:up`). Guia completo e consultas em `docs/observabilidade.md`.
+
+- **Traces:** span `SERVER` por requisição HTTP (com rotas `/api/auth/*` normalizadas; `/health` e `/docs` fora do Tempo), spans filhos de auth/permissão e operações de domínio, spans `CLIENT` por query SQL via `diagnostics_channel` do `postgres.js` (apenas placeholders `$1`) e spans de saída HTTP (`undici`/Resend). Futuramente: jobs do BullMQ e spans manuais na colaboração (upgrade e gravação em lote).
+- **Métricas:** `http_server_request_duration_seconds`, `http_server_active_requests`, `db_client_operation_duration_seconds`, runtime Node.js e contadores de negócio sem IDs como labels. Futuramente: conexões WebSocket, salas ativas, updates/s e fila do BullMQ.
+- **Logs:** Pino estruturado (stdout + OTLP -> Loki) com `trace_id` e `span_id` em todas as linhas da requisição e redação de `?link=`, `?token=` e `/api/auth/reset-password/:token`.
 
 ## Fases
 
@@ -288,6 +290,7 @@ Cada fase tem uma issue no GitHub que serve de plano de implementação; cada um
 | Documentos | CRUD com papel `owner` e resolvedor de papel | #1 | Concluída |
 | Compartilhamento | Membros, links, convidado anônimo e resolução completa do papel | #2 | Concluída |
 | Conteúdo por REST | Editor Tiptap com barra fixa e conteúdo salvo por `GET`/`PUT` (`document_contents`), sem tempo real | — | Concluída |
+| Observabilidade (API) | OpenTelemetry (traces, logs correlacionados e métricas) + Grafana LGTM (`otel-lgtm`) em todas as rotas da API | — | Concluída |
 | Tempo real (uma instância) | WebSocket + Yjs, presença, log de updates no Postgres; migra `document_contents` para Yjs | #3 | A fazer |
 | Várias instâncias | Redis pub/sub entre instâncias e revogação de permissão ao vivo (`perm:<docId>`) | #3 | Depois do tempo real |
 | Snapshots e versões | R2, compactação (BullMQ/worker) e histórico de versões | — | Depois da colaboração |

@@ -1,6 +1,7 @@
-import type { IEmail } from './send-email'
+import type { IEmail, TEmailTemplate } from './send-email'
 
 interface IEmailContent {
+  template: TEmailTemplate
   subject: string
   intro: string
   action: string
@@ -19,6 +20,7 @@ function FBuildEmail(VTo: string, VUrl: string, VContent: IEmailContent): IEmail
   return {
     to: VTo,
     subject: VContent.subject,
+    template: VContent.template,
     text: `${VContent.intro}\n\n${VContent.action}: ${VUrl}\n\n${VContent.outro}`,
     html: `<!DOCTYPE html>
 <html>
@@ -34,6 +36,7 @@ function FBuildEmail(VTo: string, VUrl: string, VContent: IEmailContent): IEmail
 
 export function FVerifyEmailTemplate(VTo: string, VUrl: string): IEmail {
   return FBuildEmail(VTo, VUrl, {
+    template: 'verify_email',
     subject: 'Confirme seu email no Cowrite',
     intro: 'Confirme seu email para entrar no Cowrite.',
     action: 'Confirmar email',
@@ -43,6 +46,7 @@ export function FVerifyEmailTemplate(VTo: string, VUrl: string): IEmail {
 
 export function FMagicLinkTemplate(VTo: string, VUrl: string): IEmail {
   return FBuildEmail(VTo, VUrl, {
+    template: 'magic_link',
     subject: 'Seu link de acesso ao Cowrite',
     intro:
       'Use o link abaixo para entrar no Cowrite. Ele vale por 5 minutos e só pode ser usado uma vez.',
@@ -53,6 +57,7 @@ export function FMagicLinkTemplate(VTo: string, VUrl: string): IEmail {
 
 export function FResetPasswordTemplate(VTo: string, VUrl: string): IEmail {
   return FBuildEmail(VTo, VUrl, {
+    template: 'reset_password',
     subject: 'Redefina sua senha do Cowrite',
     intro: 'Recebemos um pedido para redefinir a senha da sua conta no Cowrite.',
     action: 'Redefinir senha',

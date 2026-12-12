@@ -1,5 +1,5 @@
 import cors from '@fastify/cors'
-import Fastify, { type FastifyServerOptions } from 'fastify'
+import Fastify, { type FastifyServerOptions, LogController } from 'fastify'
 import {
   serializerCompiler,
   validatorCompiler,
@@ -8,7 +8,8 @@ import {
 import { FAuthRoutes } from './auth/auth-routes'
 import { FRegisterDocs } from './common/docs/register-docs'
 import { FErrorHandler, FNotFoundHandler } from './common/errors/error-handler'
-import { VLoggerOptions } from './common/logging/logger-options'
+import { FCreateLoggerOptions } from './common/logging/logger-options'
+import { FRegisterTelemetry } from './common/telemetry/fastify-telemetry-plugin'
 import { VEnv } from './config/env'
 import { FDocumentContentRoutes } from './routes/documents/document-content-routes'
 import { FDocumentsRoutes } from './routes/documents/documents-routes'
@@ -17,15 +18,22 @@ import { FMembersRoutes } from './routes/members/members-routes'
 import { FShareLinksRoutes } from './routes/share-links/share-links-routes'
 
 export function FBuildApp(
-  VOptions: FastifyServerOptions = { logger: VEnv.NODE_ENV !== 'test' && VLoggerOptions },
+  VOptions: FastifyServerOptions = {
+    logger: VEnv.NODE_ENV !== 'test' ? FCreateLoggerOptions() : false,
+  },
 ) {
-  const VApp = Fastify(VOptions).withTypeProvider<ZodTypeProvider>()
+  // Request logs are emitted inside `FRegisterTelemetry` so every line carries `trace_id`/`span_id`.
+  const VApp = Fastify({
+    logController: new LogController({ disableRequestLogging: true }),
+    ...VOptions,
+  }).withTypeProvider<ZodTypeProvider>()
 
   VApp.setValidatorCompiler(validatorCompiler)
   VApp.setSerializerCompiler(serializerCompiler)
   VApp.setErrorHandler(FErrorHandler)
   VApp.setNotFoundHandler(FNotFoundHandler)
 
+  VApp.register(FRegisterTelemetry)
   VApp.register(cors, {
     origin: VEnv.WEB_URL,
     // The session cookie travels with the requests of the web app.

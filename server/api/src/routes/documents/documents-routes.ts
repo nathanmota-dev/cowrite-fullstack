@@ -11,6 +11,9 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
 import { FRequireAccount, FRequireSession, FSessionUser } from '../../auth/session-plugin'
 import { FErrorResponses } from '../../common/docs/error-responses'
+import { FGetRequestSpan } from '../../common/telemetry/fastify-telemetry-plugin'
+import { FIncrementDocumentMetric } from '../../common/telemetry/metrics'
+import { FWithSpan } from '../../common/telemetry/spans'
 import { FDocumentAccess, FRequireDocumentRole } from '../../documents/document-access'
 import {
   FCreateDocument,
@@ -43,13 +46,19 @@ export const FDocumentsRoutes: FastifyPluginAsyncZod = async (VApp) => {
     },
     async (VRequest, VReply) => {
       const VOwner = FSessionUser(VRequest)
-      return VReply.status(201).send(
-        await FCreateDocument({
+      const VDocument = await FWithSpan('documents.create', {}, async (VSpan) => {
+        const VCreated = await FCreateDocument({
           ownerId: VOwner.id,
           ownerName: VOwner.name,
           title: VRequest.body.title,
-        }),
-      )
+        })
+        VSpan.setAttribute('cowrite.document.id', VCreated.id)
+        FGetRequestSpan(VRequest)?.setAttribute('cowrite.document.id', VCreated.id)
+        return VCreated
+      })
+      FIncrementDocumentMetric('created')
+      VRequest.log.info({ documentId: VDocument.id, userId: VOwner.id }, 'document created')
+      return VReply.status(201).send(VDocument)
     },
   )
 
@@ -71,8 +80,28 @@ export const FDocumentsRoutes: FastifyPluginAsyncZod = async (VApp) => {
     },
     async (VRequest) => {
       const { scope: VScope, ...VPage } = VRequest.query
-      const FList = VScope === 'shared' ? FListSharedDocuments : FListOwnedDocuments
-      return FList({ userId: FSessionUser(VRequest).id, ...VPage })
+      const VUserId = FSessionUser(VRequest).id
+      FGetRequestSpan(VRequest)?.setAttribute('cowrite.documents.scope', VScope)
+
+      const VResult = await FWithSpan(
+        'documents.list',
+        { 'cowrite.documents.scope': VScope },
+        () => {
+          const FList = VScope === 'shared' ? FListSharedDocuments : FListOwnedDocuments
+          return FList({ userId: VUserId, ...VPage })
+        },
+      )
+      VRequest.log.info(
+        {
+          userId: VUserId,
+          scope: VScope,
+          page: VResult.page,
+          pageSize: VResult.pageSize,
+          total: VResult.total,
+        },
+        'documents listed',
+      )
+      return VResult
     },
   )
 
@@ -114,7 +143,16 @@ export const FDocumentsRoutes: FastifyPluginAsyncZod = async (VApp) => {
     },
     async (VRequest) => {
       const VAccess = FDocumentAccess(VRequest)
-      const VRow = await FRenameDocument(VAccess.document.id, VRequest.body.title)
+      const VRow = await FWithSpan(
+        'documents.rename',
+        { 'cowrite.document.id': VAccess.document.id },
+        () => FRenameDocument(VAccess.document.id, VRequest.body.title),
+      )
+      FIncrementDocumentMetric('renamed')
+      VRequest.log.info(
+        { documentId: VAccess.document.id, userId: FSessionUser(VRequest).id, role: VAccess.role },
+        'document renamed',
+      )
       return FToDocumentResponse({ ...VAccess, document: VRow })
     },
   )
@@ -135,7 +173,15 @@ export const FDocumentsRoutes: FastifyPluginAsyncZod = async (VApp) => {
       },
     },
     async (VRequest, VReply) => {
-      await FDeleteDocument(FDocumentAccess(VRequest).document.id)
+      const VDocumentId = FDocumentAccess(VRequest).document.id
+      await FWithSpan('documents.delete', { 'cowrite.document.id': VDocumentId }, () =>
+        FDeleteDocument(VDocumentId),
+      )
+      FIncrementDocumentMetric('deleted')
+      VRequest.log.info(
+        { documentId: VDocumentId, userId: FSessionUser(VRequest).id },
+        'document deleted',
+      )
       return VReply.status(204).send(null)
     },
   )

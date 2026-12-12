@@ -40,10 +40,13 @@ UPDATE "user" SET role = 'admin' WHERE email = 'voce@exemplo.com';
 | `pnpm dev`       | todos os apps em modo dev |
 | `pnpm dev:web`   | só o front                |
 | `pnpm dev:api`   | só a API                  |
-| `pnpm build`     | build de tudo             |
-| `pnpm typecheck` | checagem de tipos de tudo |
+| `pnpm build`     | build de tudo                         |
+| `pnpm typecheck` | checagem de tipos de tudo             |
+| `pnpm obs:up`    | sobe o Grafana LGTM (`otel-lgtm`)     |
+| `pnpm obs:down`  | para o Grafana LGTM (`otel-lgtm`)     |
 
 Docs da API (Swagger + Scalar): http://localhost:3333/docs
+Observabilidade (Grafana LGTM): http://localhost:3001 — guia e consultas em `docs/observabilidade.md`.
 
 Banco (rodar em `server/api`): `pnpm db:generate`, `pnpm db:migrate`, `pnpm db:push`, `pnpm db:studio`.
 

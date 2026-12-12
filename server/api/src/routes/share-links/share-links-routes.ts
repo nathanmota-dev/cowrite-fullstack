@@ -9,6 +9,11 @@ import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod'
 import { z } from 'zod'
 import { FRequireSession, FSessionUser } from '../../auth/session-plugin'
 import { FErrorResponses } from '../../common/docs/error-responses'
+import {
+  FIncrementShareLinkCreated,
+  FIncrementShareLinkRevoked,
+} from '../../common/telemetry/metrics'
+import { FWithSpan } from '../../common/telemetry/spans'
 import { FRequireDocumentRole } from '../../documents/document-access'
 import {
   FCreateShareLink,
@@ -38,7 +43,10 @@ export const FShareLinksRoutes: FastifyPluginAsyncZod = async (VApp) => {
         },
       },
     },
-    async (VRequest) => FListShareLinks(VRequest.params.documentId),
+    async (VRequest) =>
+      FWithSpan('sharing.list_links', { 'cowrite.document.id': VRequest.params.documentId }, () =>
+        FListShareLinks(VRequest.params.documentId),
+      ),
   )
 
   VApp.post(
@@ -58,14 +66,37 @@ export const FShareLinksRoutes: FastifyPluginAsyncZod = async (VApp) => {
         },
       },
     },
-    async (VRequest, VReply) =>
-      VReply.status(201).send(
-        await FCreateShareLink({
+    async (VRequest, VReply) => {
+      const VUserId = FSessionUser(VRequest).id
+      const VLink = await FWithSpan(
+        'sharing.create_link',
+        {
+          'cowrite.document.id': VRequest.params.documentId,
+          'cowrite.sharing.role': VRequest.body.role,
+        },
+        async (VSpan) => {
+          const VCreated = await FCreateShareLink({
+            documentId: VRequest.params.documentId,
+            createdBy: VUserId,
+            ...VRequest.body,
+          })
+          VSpan.setAttribute('cowrite.share_link.id', VCreated.id)
+          return VCreated
+        },
+      )
+      FIncrementShareLinkCreated(VLink.role)
+      VRequest.log.info(
+        {
           documentId: VRequest.params.documentId,
-          createdBy: FSessionUser(VRequest).id,
-          ...VRequest.body,
-        }),
-      ),
+          userId: VUserId,
+          shareLinkId: VLink.id,
+          role: VLink.role,
+          hasExpiration: VLink.expiresAt !== null,
+        },
+        'share link created',
+      )
+      return VReply.status(201).send(VLink)
+    },
   )
 
   VApp.delete(
@@ -89,7 +120,23 @@ export const FShareLinksRoutes: FastifyPluginAsyncZod = async (VApp) => {
       },
     },
     async (VRequest, VReply) => {
-      await FRevokeShareLink(VRequest.params)
+      await FWithSpan(
+        'sharing.revoke_link',
+        {
+          'cowrite.document.id': VRequest.params.documentId,
+          'cowrite.share_link.id': VRequest.params.linkId,
+        },
+        () => FRevokeShareLink(VRequest.params),
+      )
+      FIncrementShareLinkRevoked()
+      VRequest.log.info(
+        {
+          documentId: VRequest.params.documentId,
+          userId: FSessionUser(VRequest).id,
+          shareLinkId: VRequest.params.linkId,
+        },
+        'share link revoked',
+      )
       return VReply.status(204).send(null)
     },
   )
