@@ -1,4 +1,5 @@
 export * from './dtos/auth'
+export * from './dtos/document-content'
 export * from './dtos/document-members'
 export * from './dtos/documents'
 export * from './dtos/health'
