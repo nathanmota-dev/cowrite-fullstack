@@ -201,3 +201,55 @@
     visibility: hidden;
   }
 }
+
+/* Content of the document editor (Tiptap): the blocks of decision #6. */
+@layer components {
+  .tiptap-content {
+    @apply text-base leading-7 text-foreground;
+
+    & > * + * {
+      @apply mt-3;
+    }
+    & h1,
+    & h2,
+    & h3 {
+      @apply font-heading font-semibold tracking-tight;
+    }
+    & h1 {
+      @apply mt-8 text-3xl;
+    }
+    & h2 {
+      @apply mt-6 text-2xl;
+    }
+    & h3 {
+      @apply mt-5 text-xl;
+    }
+    & > :first-child {
+      @apply mt-0;
+    }
+    & ul {
+      @apply list-disc pl-6;
+    }
+    & ol {
+      @apply list-decimal pl-6;
+    }
+    & li > p {
+      @apply my-1;
+    }
+    & code {
+      @apply rounded-md bg-muted px-1.5 py-0.5 font-mono text-[0.875em];
+    }
+    & pre {
+      @apply overflow-x-auto rounded-lg border bg-muted/60 p-4 font-mono text-sm leading-6;
+    }
+    & pre code {
+      @apply bg-transparent p-0 text-inherit;
+    }
+    & strong {
+      @apply font-semibold;
+    }
+    & p.is-editor-empty:first-child::before {
+      @apply pointer-events-none float-left h-0 text-muted-foreground content-[attr(data-placeholder)];
+    }
+  }
+}

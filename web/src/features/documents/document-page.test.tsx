@@ -5,7 +5,13 @@ import { VRoleLabels } from '@/features/sharing/share-roles'
 import { CApiError } from '@/lib/api-client'
 import { FRenderWithProviders } from '@/test/render-with-providers'
 import { DocumentPage } from './document-page'
-import { FGetDocument, FRenameDocument } from './documents-api'
+import {
+  FGetDocument,
+  FGetDocumentContent,
+  FRenameDocument,
+  FSaveDocumentContent,
+} from './documents-api'
+import { VAutosaveDelayMs } from './editor/use-autosave'
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
 vi.mock('@/lib/auth-client', () => ({ VAuthClient: { signOut: vi.fn() } }))
@@ -15,7 +21,17 @@ vi.mock('./documents-api', () => ({
   FRenameDocument: vi.fn(),
   FDeleteDocument: vi.fn(),
   FGetDocument: vi.fn(),
+  FGetDocumentContent: vi.fn(),
+  FSaveDocumentContent: vi.fn(),
 }))
+
+const VSavedContent = {
+  content: {
+    type: 'doc' as const,
+    content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Primeira linha' }] }],
+  },
+  updatedAt: '2026-12-11T10:00:00.000Z',
+}
 
 const VDocument: TDocumentResponse = {
   id: '6f1c2b8e-2d47-4a59-9a77-0d6f6f7a9b10',
@@ -36,7 +52,11 @@ function FRenderGuest() {
 }
 
 describe('DocumentPage', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(FGetDocumentContent).mockResolvedValue(VSavedContent)
+    vi.mocked(FSaveDocumentContent).mockResolvedValue(VSavedContent)
+  })
 
   it('renames from the title field when it loses focus', async () => {
     vi.mocked(FGetDocument).mockResolvedValue(VDocument)
@@ -102,6 +122,88 @@ describe('DocumentPage', () => {
     expect(screen.queryByRole('button', { name: 'Compartilhar' }) !== null).toBe(VOwns)
     expect(screen.queryByRole('button', { name: 'Apagar' }) !== null).toBe(VOwns)
     expect(screen.queryByText(/Você está como/)).not.toBeInTheDocument()
+  })
+
+  describe('editor', () => {
+    it.each([
+      ['owner', true],
+      ['editor', true],
+      ['commenter', false],
+      ['viewer', false],
+    ] as const)(
+      'shows the %s the saved content, editable only from editor up',
+      async (VRole, VEdits) => {
+        vi.mocked(FGetDocument).mockResolvedValue({ ...VDocument, role: VRole })
+
+        await FRenderWithProviders(<DocumentPage documentId={VDocument.id} />)
+        const VContent = await screen.findByLabelText('Conteúdo do documento')
+
+        expect(VContent).toHaveTextContent('Primeira linha')
+        expect(VContent).toHaveAttribute('contenteditable', String(VEdits))
+        expect(screen.queryByRole('toolbar', { name: 'Formatação' }) !== null).toBe(VEdits)
+      },
+    )
+
+    it('saves the content with Ctrl+S and shows when it is saved', async () => {
+      vi.mocked(FGetDocument).mockResolvedValue(VDocument)
+
+      await FRenderWithProviders(<DocumentPage documentId={VDocument.id} />)
+      await screen.findByLabelText('Conteúdo do documento')
+      fireEvent.click(screen.getByRole('button', { name: 'Título 1' }))
+      expect(await screen.findByText('Alterações não salvas')).toBeInTheDocument()
+
+      fireEvent.keyDown(window, { key: 's', ctrlKey: true })
+
+      await waitFor(() => expect(FSaveDocumentContent).toHaveBeenCalledTimes(1))
+      expect(vi.mocked(FSaveDocumentContent).mock.calls[0]?.[0]).toBe(VDocument.id)
+      expect(await screen.findByText('Salvo')).toBeInTheDocument()
+    })
+
+    it('saves on its own after a pause, with the link token', async () => {
+      vi.mocked(FGetDocument).mockResolvedValue({ ...VDocument, role: 'editor' })
+
+      await FRenderGuest()
+      await screen.findByLabelText('Conteúdo do documento')
+      fireEvent.click(screen.getByRole('button', { name: 'Título 1' }))
+
+      await waitFor(() => expect(FSaveDocumentContent).toHaveBeenCalled(), {
+        timeout: VAutosaveDelayMs + 1000,
+      })
+      const [VId, VContent, VToken] = vi.mocked(FSaveDocumentContent).mock.calls[0] ?? []
+      expect(VId).toBe(VDocument.id)
+      expect(JSON.stringify(VContent)).toContain('"heading"')
+      expect(VToken).toBe('tok')
+    })
+
+    it('offers a retry when saving fails', async () => {
+      vi.mocked(FGetDocument).mockResolvedValue(VDocument)
+      vi.mocked(FSaveDocumentContent).mockRejectedValueOnce(new TypeError('Failed to fetch'))
+
+      await FRenderWithProviders(<DocumentPage documentId={VDocument.id} />)
+      await screen.findByLabelText('Conteúdo do documento')
+      fireEvent.click(screen.getByRole('button', { name: 'Título 1' }))
+      fireEvent.keyDown(window, { key: 's', ctrlKey: true })
+
+      expect(await screen.findByText('Não foi possível salvar')).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
+
+      await waitFor(() => expect(FSaveDocumentContent).toHaveBeenCalledTimes(2))
+      expect(await screen.findByText('Salvo')).toBeInTheDocument()
+    })
+
+    it('says when the content cannot be loaded and loads it again', async () => {
+      vi.mocked(FGetDocument).mockResolvedValue(VDocument)
+      vi.mocked(FGetDocumentContent).mockRejectedValueOnce(new TypeError('Failed to fetch'))
+
+      await FRenderWithProviders(<DocumentPage documentId={VDocument.id} />)
+      expect(await screen.findByText('Não foi possível carregar o conteúdo')).toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
+
+      expect(await screen.findByLabelText('Conteúdo do documento')).toHaveTextContent(
+        'Primeira linha',
+      )
+    })
   })
 
   describe('guest by link', () => {
