@@ -16,6 +16,8 @@ export const VUser = pgTable('user', {
   emailVerified: boolean('email_verified').notNull().default(false),
   image: text('image'),
   role: VUserRoleEnum('role').notNull().default('user'),
+  // Guest who entered by a share link, without an account (Better Auth `anonymous` plugin).
+  isAnonymous: boolean('is_anonymous').notNull().default(false),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true })
     .notNull()

@@ -20,6 +20,10 @@ async function FDocsPlugin(VApp: FastifyInstance) {
       tags: [
         { name: 'Health', description: 'Service status.' },
         { name: 'Documents', description: 'Create, list, rename and delete documents.' },
+        {
+          name: 'Sharing',
+          description: 'Invite members to a document and create or revoke its share links.',
+        },
       ],
     },
     transform: jsonSchemaTransform,

@@ -8,11 +8,16 @@ import {
 import { FAuthRoutes } from './auth/auth-routes'
 import { FRegisterDocs } from './common/docs/register-docs'
 import { FErrorHandler, FNotFoundHandler } from './common/errors/error-handler'
+import { VLoggerOptions } from './common/logging/logger-options'
 import { VEnv } from './config/env'
 import { FDocumentsRoutes } from './routes/documents/documents-routes'
 import { FHealthRoutes } from './routes/health/health-routes'
+import { FMembersRoutes } from './routes/members/members-routes'
+import { FShareLinksRoutes } from './routes/share-links/share-links-routes'
 
-export function FBuildApp(VOptions: FastifyServerOptions = { logger: VEnv.NODE_ENV !== 'test' }) {
+export function FBuildApp(
+  VOptions: FastifyServerOptions = { logger: VEnv.NODE_ENV !== 'test' && VLoggerOptions },
+) {
   const VApp = Fastify(VOptions).withTypeProvider<ZodTypeProvider>()
 
   VApp.setValidatorCompiler(validatorCompiler)
@@ -30,6 +35,8 @@ export function FBuildApp(VOptions: FastifyServerOptions = { logger: VEnv.NODE_E
   VApp.register(FAuthRoutes)
   VApp.register(FHealthRoutes)
   VApp.register(FDocumentsRoutes, { prefix: '/documents' })
+  VApp.register(FMembersRoutes, { prefix: '/documents/:documentId/members' })
+  VApp.register(FShareLinksRoutes, { prefix: '/documents/:documentId/share-links' })
 
   return VApp
 }

@@ -8,6 +8,7 @@ export const VDocumentResponseSchema = z
     id: z.uuid(),
     title: z.string().describe('Document title. Empty means untitled.'),
     ownerId: z.uuid(),
+    ownerName: z.string().describe('Display name of the owner. Empty means no name.'),
     role: VDocumentRoleSchema.describe('Effective role of the person who asked.'),
     createdAt: z.iso.datetime(),
     updatedAt: z.iso.datetime(),
@@ -38,6 +39,20 @@ export const VDocumentParamsSchema = z.object({
 
 export type TDocumentParams = z.infer<typeof VDocumentParamsSchema>
 
-export const VListDocumentsQuerySchema = VPaginationQuerySchema
+/**
+ * Optional query of the routes of one document: the token of the share link used to enter.
+ */
+export const VDocumentAccessQuerySchema = z.object({
+  link: z.string().min(1).optional().describe('Token of a share link, from the document URL.'),
+})
+
+export type TDocumentAccessQuery = z.infer<typeof VDocumentAccessQuerySchema>
+
+export const VListDocumentsQuerySchema = VPaginationQuerySchema.extend({
+  scope: z
+    .enum(['owned', 'shared'])
+    .default('owned')
+    .describe('`owned`: documents I own. `shared`: documents I was invited to.'),
+})
 
 export type TListDocumentsQuery = z.infer<typeof VListDocumentsQuerySchema>
