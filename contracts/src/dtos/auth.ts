@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { VEmailSchema, VPasswordSchema } from '../validations/auth'
+import { VEmailSchema, VPasswordSchema, VUserNameSchema } from '../validations/auth'
 
 /**
  * Body of `POST /api/auth/sign-in/email`. The password only needs to be filled: its rules are
@@ -30,11 +30,7 @@ export type TMagicLinkRequest = z.infer<typeof VMagicLinkRequestSchema>
  */
 export const VSignUpRequestSchema = z
   .object({
-    name: z
-      .string()
-      .trim()
-      .max(100, 'Use até 100 caracteres')
-      .describe('Display name; may be empty.'),
+    name: VUserNameSchema.describe('Display name; may be empty.'),
     email: VEmailSchema,
     password: VPasswordSchema,
   })

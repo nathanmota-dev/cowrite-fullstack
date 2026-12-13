@@ -45,6 +45,15 @@ export async function FRequireAccount(VRequest: FastifyRequest): Promise<void> {
 }
 
 /**
+ * `preHandler` for the admin area. Runs after `FRequireSession`; answers 403 `Forbidden` to
+ * everyone without the global `admin` role.
+ */
+export async function FRequireAdmin(VRequest: FastifyRequest): Promise<void> {
+  if (!VRequest.user) throw new CAppError('Unauthorized')
+  if (VRequest.user.isAnonymous || VRequest.user.role !== 'admin') throw new CAppError('Forbidden')
+}
+
+/**
  * The user loaded by `FRequireSession`, for the handlers that run after it.
  */
 export function FSessionUser(VRequest: FastifyRequest): TAuthSession['user'] {

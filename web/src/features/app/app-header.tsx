@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { LogOutIcon } from 'lucide-react'
+import { LogOutIcon, UsersIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Logo } from '@/components/logo'
 import { Button } from '@/components/ui/button'
@@ -9,9 +9,17 @@ import { VAuthClient } from '@/lib/auth-client'
 /**
  * Header of the signed-in pages: the logo (back to the documents list), the page's own actions
  * and the sign-out button. A guest has no list and no account, so it links to the landing page
- * and to the login instead.
+ * and to the login instead. An admin also gets the link to the users.
  */
-export function AppHeader({ children, isGuest }: { children?: ReactNode; isGuest?: boolean }) {
+export function AppHeader({
+  children,
+  isGuest,
+  isAdmin,
+}: {
+  children?: ReactNode
+  isGuest?: boolean
+  isAdmin?: boolean
+}) {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
 
@@ -32,6 +40,14 @@ export function AppHeader({ children, isGuest }: { children?: ReactNode; isGuest
         <Logo />
       </Link>
       <div className="flex items-center gap-2">
+        {isAdmin && (
+          <Button variant="ghost" asChild>
+            <Link to="/admin/users">
+              <UsersIcon data-icon="inline-start" />
+              <span className="max-sm:sr-only">Usuários</span>
+            </Link>
+          </Button>
+        )}
         {children}
         {isGuest ? (
           <Button variant="ghost" asChild>

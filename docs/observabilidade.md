@@ -137,7 +137,7 @@ Configuração em `server/api/src/common/telemetry/` (`sdk.ts`, `fastify-telemet
 
 - **HTTP (Fastify):** um span `SERVER` por requisição com `http.request.method`, `http.route`, `url.path` (redigido) e `http.response.status_code`. Rotas `/api/auth/*` do Better Auth são normalizadas para o endpoint real (`/api/auth/sign-in/email`, `/api/auth/reset-password/:token`, etc.). Rotas `/health`, `/docs/*` e `/api/auth/open-api/generate-schema` ficam fora do Tempo para evitar ruído.
 - **Auth e permissão:** spans filhos `auth.require_session` e `auth.resolve_document_role` com IDs e papéis (sem PII).
-- **Domínio:** spans filhos em documentos (`documents.create`, `documents.list`, `documents.rename`, `documents.delete`, `documents.get_content`, `documents.save_content`), compartilhamento (`sharing.list_members`, `sharing.invite_member`, `sharing.update_member_role`, `sharing.remove_member`, `sharing.list_links`, `sharing.create_link`, `sharing.revoke_link`) e email (`email.send`).
+- **Domínio:** spans filhos em documentos (`documents.create`, `documents.list`, `documents.rename`, `documents.delete`, `documents.get_content`, `documents.save_content`), compartilhamento (`sharing.list_members`, `sharing.invite_member`, `sharing.update_member_role`, `sharing.remove_member`, `sharing.list_links`, `sharing.create_link`, `sharing.revoke_link`), administração de usuários (`users.list`, `users.get`, `users.update`, `users.delete`, `users.list_sessions`, `users.revoke_session`, `users.revoke_sessions`) e email (`email.send`).
 - **PostgreSQL (`postgres.js` v4):** um span `CLIENT` por query SQL via `node:diagnostics_channel` (`postgres:query`), com o texto SQL parametrizado (`$1`, `$2` — nunca os valores).
 - **HTTP de saída (`undici` / `fetch`):** chamadas ao Resend ganham span `CLIENT` filho de `email.send` via `@opentelemetry/instrumentation-undici`.
 
@@ -157,6 +157,9 @@ Configuração em `server/api/src/common/telemetry/` (`sdk.ts`, `fastify-telemet
   - `cowrite_sharing_links_created_total` (`role`)
   - `cowrite_sharing_links_revoked_total`
   - `cowrite_auth_emails_dispatched_total` (`template`, `outcome`)
+  - `cowrite_users_role_updated_total` (`role`)
+  - `cowrite_users_deleted_total`
+  - `cowrite_users_sessions_revoked_total` (`scope`: `one` | `all`)
 
 ### Logs
 

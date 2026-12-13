@@ -15,6 +15,7 @@ export const VErrorCatalog: Record<TErrorCode, IErrorDefinition> = {
   RouteNotFound: { status: 404, message: 'Route not found.' },
   DocumentNotFound: { status: 404, message: 'Document not found.' },
   UserNotFound: { status: 404, message: 'User not found.' },
+  SessionNotFound: { status: 404, message: 'Session not found.' },
   ShareLinkNotFound: { status: 404, message: 'Share link not found.' },
   AccountRequired: { status: 403, message: 'This action requires an account.' },
   Conflict: { status: 409, message: 'The request conflicts with the current state.' },
