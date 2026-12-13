@@ -26,7 +26,9 @@ export async function FListUserSessions(VInput: {
   currentSessionId: string
 }): Promise<TUserSessionResponse[]> {
   await FAssertUserExists(VInput.userId)
-  const VSessions = await (await FSessionAdapter()).listSessions(VInput.userId)
+  const VSessions = await (await FSessionAdapter()).listSessions(VInput.userId, {
+    onlyActiveSessions: true,
+  })
   return VSessions.map((VSession) => ({
     id: VSession.id,
     ipAddress: VSession.ipAddress || null,
@@ -48,7 +50,7 @@ export async function FRevokeUserSession(VInput: {
   }
   await FAssertUserExists(VInput.userId)
   const VAdapter = await FSessionAdapter()
-  const VSessions = await VAdapter.listSessions(VInput.userId)
+  const VSessions = await VAdapter.listSessions(VInput.userId, { onlyActiveSessions: true })
   const VSession = VSessions.find((VItem) => VItem.id === VInput.sessionId)
   if (!VSession) throw new CAppError('SessionNotFound')
   await VAdapter.deleteSession(VSession.token)
