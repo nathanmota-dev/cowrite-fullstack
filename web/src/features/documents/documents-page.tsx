@@ -1,8 +1,6 @@
 import { FHasMinRole, type TDocumentResponse } from '@cowrite/contracts'
 import { Link, useNavigate } from '@tanstack/react-router'
 import {
-  ChevronLeftIcon,
-  ChevronRightIcon,
   EllipsisIcon,
   FileTextIcon,
   LogOutIcon,
@@ -13,6 +11,7 @@ import {
 } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 import { toast } from 'sonner'
+import { Pagination } from '@/components/pagination'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -47,6 +46,8 @@ import { RenameDocumentDialog } from './rename-document-dialog'
 
 interface IDocumentsPageProps {
   userId: string
+  /** Shows the link to the admin area. */
+  isAdmin?: boolean
   /** Open tab: the documents I own or the ones I was invited to. */
   scope: TDocumentsScope
   onScopeChange: (VScope: TDocumentsScope) => void
@@ -55,7 +56,7 @@ interface IDocumentsPageProps {
 /**
  * `/home`: the documents the person owns and the ones shared with them, in two tabs.
  */
-export function DocumentsPage({ userId, scope, onScopeChange }: IDocumentsPageProps) {
+export function DocumentsPage({ userId, isAdmin, scope, onScopeChange }: IDocumentsPageProps) {
   const navigate = useNavigate()
   const createDocument = FUseCreateDocument()
 
@@ -70,7 +71,7 @@ export function DocumentsPage({ userId, scope, onScopeChange }: IDocumentsPagePr
 
   return (
     <div className="flex min-h-svh flex-col">
-      <AppHeader>
+      <AppHeader isAdmin={isAdmin}>
         <Button onClick={create} disabled={createDocument.isPending}>
           {createDocument.isPending ? <Spinner /> : <PlusIcon data-icon="inline-start" />}
           Novo documento
@@ -196,31 +197,7 @@ function DocumentsList({ scope, userId, empty }: IDocumentsListProps) {
               />
             ))}
           </ul>
-          {VTotalPages > 1 && (
-            <nav aria-label="Páginas" className="flex items-center justify-end gap-2">
-              <span className="text-sm text-muted-foreground">
-                Página {page} de {VTotalPages}
-              </span>
-              <Button
-                variant="outline"
-                size="icon"
-                aria-label="Página anterior"
-                disabled={page <= 1}
-                onClick={() => setPage((VPage) => VPage - 1)}
-              >
-                <ChevronLeftIcon />
-              </Button>
-              <Button
-                variant="outline"
-                size="icon"
-                aria-label="Próxima página"
-                disabled={page >= VTotalPages}
-                onClick={() => setPage((VPage) => VPage + 1)}
-              >
-                <ChevronRightIcon />
-              </Button>
-            </nav>
-          )}
+          <Pagination page={page} totalPages={VTotalPages} onPageChange={setPage} />
         </>
       )}
       <RenameDocumentDialog document={renaming} onClose={() => setRenaming(null)} />

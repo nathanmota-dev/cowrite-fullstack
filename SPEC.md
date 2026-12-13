@@ -132,7 +132,17 @@ Rotas da tag `Sharing` no Scalar. Só o dono compartilha; papéis concedidos: `e
 
 ### Papel global do usuário
 
-Diferente dos papéis por documento, todo usuário tem um `role` global: `user` (padrão, todo cadastro nasce assim) ou `admin`. O cliente não consegue escolher o `role`. O primeiro admin é promovido direto no banco. Na fase do CRUD de usuários, o admin vai listar usuários, ver e revogar sessões e mudar o `role` de outros, sem poder tirar o próprio.
+Diferente dos papéis por documento, todo usuário tem um `role` global: `user` (padrão, todo cadastro nasce assim) ou `admin`. O cliente não consegue escolher o `role`. O primeiro admin é promovido direto no banco; os outros, por um admin na tela de usuários. O papel é lido do banco a cada requisição, então uma mudança vale na hora.
+
+### Administração de usuários
+
+Rotas em `/admin/users` (tag `Users` no Scalar), todas só para admin: o plugin inteiro roda `FRequireSession` e `FRequireAdmin` (`403 Forbidden` para os demais, inclusive convidados).
+
+- **Usuários:** listar (`GET`, paginado, mais novos primeiro; `search` em nome e email, `type=account` ou `type=guest`), ver (`GET /:userId`, com o número de documentos de que é dono), mudar nome e papel (`PATCH`) e apagar (`DELETE`). O email é só leitura. Não há criação: cada pessoa faz o próprio cadastro.
+- **Sessões:** listar as ativas (`GET /:userId/sessions`, sem o token), revogar uma (`DELETE /:userId/sessions/:sessionId`) ou todas (`DELETE /:userId/sessions`). Revogar derruba o acesso na hora, mas não impede um novo login.
+- **Limites:** um admin não muda o próprio papel, não apaga a si mesmo e não revoga a sessão que está usando ("revogar todas" em si mesmo mantém a atual). Um convidado não pode ser editado, só apagado ou ter as sessões revogadas. Esses casos respondem `409 Conflict`. Mudar usuário e apagar travam as linhas dos admins, para dois admins não se rebaixarem ao mesmo tempo e deixarem o sistema sem nenhum.
+- **Apagar é definitivo** e leva junto as sessões e todos os documentos de que a pessoa é dona, inclusive os compartilhados. Chama `FNotifyPermissionChanged` para esses documentos e para os que foram compartilhados com ela.
+- **Telas:** `/admin/users` (abas Contas e Convidados, busca e página na URL) e `/admin/users/$userId` (nome, papel, sessões e exclusão, que mostra quantos documentos somem e pede o email digitado). O link "Usuários" só aparece no `AppHeader` de um admin; quem não é admin e abre a URL vai para `/home`.
 
 ### Papéis
 
@@ -291,11 +301,11 @@ Cada fase tem uma issue no GitHub que serve de plano de implementação; cada um
 | Compartilhamento | Membros, links, convidado anônimo e resolução completa do papel | #2 | Concluída |
 | Conteúdo por REST | Editor Tiptap com barra fixa e conteúdo salvo por `GET`/`PUT` (`document_contents`), sem tempo real | — | Concluída |
 | Observabilidade (API) | OpenTelemetry (traces, logs correlacionados e métricas) + Grafana LGTM (`otel-lgtm`) em todas as rotas da API | — | Concluída |
+| Usuários | Área do admin: listar, editar, apagar usuários e revogar sessões | — | Concluída |
 | Tempo real (uma instância) | WebSocket + Yjs, presença, log de updates no Postgres; migra `document_contents` para Yjs | #3 | A fazer |
 | Várias instâncias | Redis pub/sub entre instâncias e revogação de permissão ao vivo (`perm:<docId>`) | #3 | Depois do tempo real |
 | Snapshots e versões | R2, compactação (BullMQ/worker) e histórico de versões | — | Depois da colaboração |
 | IA | Indexação, `POST /ai/ask` com citações | — | Depois |
-| Usuários | CRUD de usuários pelo admin (sessões, `role`) | — | Depois |
 
 ## Decisões
 
@@ -320,3 +330,5 @@ Cada decisão em aberto tem uma recomendação, para ser confirmada ou contestad
 | 14  | Rate limit do login              | Memória, banco ou Redis                                                   | Em aberto. O padrão do Better Auth guarda na memória de cada instância, o que não vale atrás do load balancer. Recomendado: Redis quando ele entrar no compose |
 | 15  | Convite para email sem conta     | Só contas existentes, ou convite pendente + email                         | Decidido: só contas existentes (`404 UserNotFound`); para quem não tem conta, o dono manda um link. Aceito que o dono descubra se um email tem conta |
 | 16  | Exibição do link de compartilhamento | Token só com hash (mostrado uma vez) ou cifrado (sempre copiável)     | Decidido: só o hash. A URL aparece uma vez, ao criar; quem perder cria outro link |
+| 17  | Administração de usuários        | Plugin `admin` do Better Auth ou rotas próprias                           | Decidido: rotas próprias, usando o adapter do Better Auth para as sessões. O plugin expõe também banir, trocar senha e entrar como outro usuário, devolve o token das sessões e pede colunas novas |
+| 18  | Documentos de um usuário apagado | Apagar junto, bloquear a exclusão ou transferir                           | Decidido: apagar junto, com aviso do número de documentos e confirmação pelo email |

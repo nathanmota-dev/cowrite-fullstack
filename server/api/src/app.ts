@@ -16,6 +16,7 @@ import { FDocumentsRoutes } from './routes/documents/documents-routes'
 import { FHealthRoutes } from './routes/health/health-routes'
 import { FMembersRoutes } from './routes/members/members-routes'
 import { FShareLinksRoutes } from './routes/share-links/share-links-routes'
+import { FUsersRoutes } from './routes/users/users-routes'
 
 export function FBuildApp(
   VOptions: FastifyServerOptions = {
@@ -47,6 +48,7 @@ export function FBuildApp(
   VApp.register(FDocumentContentRoutes, { prefix: '/documents/:documentId/content' })
   VApp.register(FMembersRoutes, { prefix: '/documents/:documentId/members' })
   VApp.register(FShareLinksRoutes, { prefix: '/documents/:documentId/share-links' })
+  VApp.register(FUsersRoutes, { prefix: '/admin/users' })
 
   return VApp
 }

@@ -21,6 +21,7 @@ function HomeRoute() {
   return (
     <DocumentsPage
       userId={session.user.id}
+      isAdmin={session.user.role === 'admin'}
       scope={scope}
       onScopeChange={(VScope) =>
         navigate({ search: VScope === 'owned' ? {} : { scope: VScope }, replace: true })

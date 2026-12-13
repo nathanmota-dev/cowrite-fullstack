@@ -39,6 +39,9 @@ interface ITelemetryInstruments {
   shareLinksCreated: Counter
   shareLinksRevoked: Counter
   authEmailsDispatched: Counter
+  usersRoleUpdated: Counter
+  usersDeleted: Counter
+  userSessionsRevoked: Counter
 }
 
 const VInstrumentCache = new WeakMap<Meter, ITelemetryInstruments>()
@@ -97,6 +100,15 @@ function FGetInstruments(): ITelemetryInstruments {
     }),
     authEmailsDispatched: VMeter.createCounter('cowrite.auth.emails_dispatched', {
       description: 'Number of authentication emails dispatched.',
+    }),
+    usersRoleUpdated: VMeter.createCounter('cowrite.users.role_updated', {
+      description: 'Number of global role changes made by an admin.',
+    }),
+    usersDeleted: VMeter.createCounter('cowrite.users.deleted', {
+      description: 'Number of users deleted by an admin.',
+    }),
+    userSessionsRevoked: VMeter.createCounter('cowrite.users.sessions_revoked', {
+      description: 'Number of session revocations made by an admin.',
     }),
   }
 
@@ -173,4 +185,17 @@ export function FIncrementAuthEmailDispatched(
   VOutcome: 'sent' | 'logged' | 'failed',
 ): void {
   FGetInstruments().authEmailsDispatched.add(1, { template: VTemplate, outcome: VOutcome })
+}
+
+export function FIncrementUserRoleUpdated(VRole: string): void {
+  FGetInstruments().usersRoleUpdated.add(1, { role: VRole })
+}
+
+export function FIncrementUserDeleted(): void {
+  FGetInstruments().usersDeleted.add(1)
+}
+
+/** Counts requests, not sessions: revoking every session of a user adds one with scope `all`. */
+export function FIncrementUserSessionsRevoked(VScope: 'one' | 'all'): void {
+  FGetInstruments().userSessionsRevoked.add(1, { scope: VScope })
 }

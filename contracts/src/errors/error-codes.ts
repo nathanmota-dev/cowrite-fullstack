@@ -11,6 +11,7 @@ export const VErrorCodeSchema = z.enum([
   'RouteNotFound',
   'DocumentNotFound',
   'UserNotFound',
+  'SessionNotFound',
   'ShareLinkNotFound',
   'AccountRequired',
   'Conflict',

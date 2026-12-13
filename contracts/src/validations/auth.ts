@@ -6,6 +6,11 @@ import { z } from 'zod'
 export const VEmailSchema = z.email('Informe um email válido')
 
 /**
+ * Display name of an account. May be empty: the name is optional.
+ */
+export const VUserNameSchema = z.string().trim().max(100, 'Use até 100 caracteres')
+
+/**
  * Password of a new account: the Better Auth limits the API enforces, 8 to 128 characters.
  */
 export const VPasswordSchema = z

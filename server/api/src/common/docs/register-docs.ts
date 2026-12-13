@@ -24,6 +24,10 @@ async function FDocsPlugin(VApp: FastifyInstance) {
           name: 'Sharing',
           description: 'Invite members to a document and create or revoke its share links.',
         },
+        {
+          name: 'Users',
+          description: 'Manage users and their sessions. Every route requires the admin role.',
+        },
       ],
     },
     transform: jsonSchemaTransform,
