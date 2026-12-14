@@ -292,7 +292,7 @@ Implementada na API com envio via OTLP/HTTP Protobuf para a stack Grafana LGTM (
 
 ## Fases
 
-Cada fase tem uma issue no GitHub que serve de plano de implementação; cada uma depende da anterior. A colaboração (#3) foi dividida em três etapas: conteúdo por REST, tempo real com uma instância e várias instâncias.
+Cada fase tem uma issue no GitHub que serve de plano de implementação; cada uma depende da anterior. Depois do conteúdo por REST, a colaboração foi dividida em quatro: WebSocket puro (#3), Redis (#9), Yjs (#10) e presença no editor (#11).
 
 | Fase | Escopo | Issue | Status |
 | ---- | ------ | ----- | ------ |
@@ -302,8 +302,10 @@ Cada fase tem uma issue no GitHub que serve de plano de implementação; cada um
 | Conteúdo por REST | Editor Tiptap com barra fixa e conteúdo salvo por `GET`/`PUT` (`document_contents`), sem tempo real | — | Concluída |
 | Observabilidade (API) | OpenTelemetry (traces, logs correlacionados e métricas) + Grafana LGTM (`otel-lgtm`) em todas as rotas da API | — | Concluída |
 | Usuários | Área do admin: listar, editar, apagar usuários e revogar sessões | — | Concluída |
-| Tempo real (uma instância) | WebSocket + Yjs, presença, log de updates no Postgres; migra `document_contents` para Yjs | #3 | A fazer |
-| Várias instâncias | Redis pub/sub entre instâncias e revogação de permissão ao vivo (`perm:<docId>`) | #3 | Depois do tempo real |
+| WebSocket puro | `/collab/:documentId` com `ws`, salas em memória, quem está online, heartbeat e reconexão; o texto continua por REST | #3 | A fazer |
+| Redis | Pub/sub entre instâncias e permissões ao vivo (`perm:<docId>`) | #9 | Depois da #3 |
+| Yjs | Edição simultânea e log de updates no Postgres; migra `document_contents` para Yjs | #10 | Depois da #9 |
+| Presença no editor | Cursores, seleções, estado da conexão e rate limit por conexão | #11 | Depois da #10 |
 | Snapshots e versões | R2, compactação (BullMQ/worker) e histórico de versões | — | Depois da colaboração |
 | IA | Indexação, `POST /ai/ask` com citações | — | Depois |
 
@@ -314,7 +316,7 @@ Cada decisão em aberto tem uma recomendação, para ser confirmada ou contestad
 
 | #   | Decisão                          | Opções                                                                    | Status e escolha                                                                                                              |
 | --- | -------------------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| 1   | Servidor de colaboração          | Próprio (`ws` + y-protocols) ou Hocuspocus                                | Decidido: próprio, é o coração do projeto. O cliente usa o `WebsocketProvider` do `y-websocket`, que fala o mesmo protocolo |
+| 1   | Servidor de colaboração          | Próprio (`ws` + y-protocols) ou Hocuspocus                                | Decidido: próprio, é o coração do projeto. O cliente também é próprio, sobre o `WebSocket` do navegador, com y-protocols a partir da #10; o `y-websocket` não entende as nossas mensagens JSON de controle |
 | 2   | Workspaces                       | Workspaces com membros, ou só "meus documentos" + "compartilhados comigo" | Decidido: sem workspaces. Acesso só por documento (dono, convite ou link); a complexidade de membros por workspace não compensa no MVP |
 | 3   | Sincronização entre instâncias   | Redis pub/sub, Redis Streams ou roteamento por documento                  | Decidido: pub/sub, o CRDT tolera mensagem perdida porque o próximo sync corrige |
 | 4   | Janela de gravação               | Gravar cada update na hora ou em lote de 500 ms                           | Decidido: lote de 500 ms (ou 50 updates), com a janela de perda documentada no README |

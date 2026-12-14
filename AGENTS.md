@@ -30,7 +30,8 @@ Invariants that no change may break:
 
 ## Development database
 
-- Development does not use Docker: the database is on Neon, through `DATABASE_URL` in `server/api/.env`. Do not assume that a Postgres running locally is the development database, and do not run `pnpm db:up` for development.
+- The development Postgres is on Neon, through `DATABASE_URL` in `server/api/.env`, not in Docker: a local container uses too many resources, and the data created in development will be kept for the deploy. Do not assume that a Postgres running locally is the development database, and do not run `pnpm db:up` for development.
+- Docker Compose itself is allowed. The `postgres` service stays in `docker-compose.yml` but is not used in development; Redis, once the collaboration work adds it, is the only container meant to run in day-to-day development. Start services by name, never with a bare `docker compose up`.
 - `pnpm --filter @cowrite/api db:migrate` changes that Neon database. Confirm with the user before running it.
 - To check something by hand, use the API that is already running (http://localhost:3333) instead of starting another one.
 - Exception: the API tests (`pnpm test`) use a local Postgres at `localhost:5432` (database `cowrite_test`, set in `server/api/vitest.config.ts`), never Neon.
