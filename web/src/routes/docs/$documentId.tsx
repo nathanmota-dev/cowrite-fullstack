@@ -34,6 +34,7 @@ function DocumentRoute() {
     <DocumentPage
       key={documentId}
       documentId={documentId}
+      userId={session.user.id}
       linkToken={link}
       guest={session.user.isAnonymous ? session.user : undefined}
     />

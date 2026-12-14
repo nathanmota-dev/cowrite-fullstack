@@ -1,6 +1,17 @@
 import { CApiError } from '@/lib/api-client'
 
 /**
+ * Whether the API answered that the person cannot open the document, as opposed to a failure
+ * that may pass, such as no network.
+ */
+export function FIsAccessError(VError: unknown): boolean {
+  return (
+    VError instanceof CApiError &&
+    ['DocumentNotFound', 'Unauthorized', 'Forbidden'].includes(VError.VCode)
+  )
+}
+
+/**
  * Turns a failed documents request into a message for the person.
  */
 export function FDocumentErrorMessage(VError: unknown): string {

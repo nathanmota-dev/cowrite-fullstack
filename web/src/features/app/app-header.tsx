@@ -35,7 +35,8 @@ export function AppHeader({
       <Link
         to={isGuest ? '/' : '/home'}
         aria-label={isGuest ? 'Cowrite' : 'Meus documentos'}
-        className="rounded-md"
+        // Below 360 px only the mark fits next to the actions of a document.
+        className="shrink-0 rounded-md max-[359px]:w-7 max-[359px]:overflow-hidden"
       >
         <Logo />
       </Link>
