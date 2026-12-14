@@ -74,6 +74,9 @@ Para explorar os sinais:
 # Tempo: traces de login por email e senha
 {resource.service.name="cowrite-api" && span.http.route="/api/auth/sign-in/email"}
 
+# Tempo: conexões de colaboração recusadas
+{resource.service.name="cowrite-api" && name="collab.upgrade" && span.cowrite.collab.outcome!="Accepted"}
+
 # Tempo: traces que terminaram com erro interno (5xx)
 {resource.service.name="cowrite-api" && status=error}
 ```
@@ -101,6 +104,10 @@ histogram_quantile(0.95, sum by (le, http_route) (rate(http_server_request_durat
 
 # Prometheus: latência p95 de queries SQL por operação
 histogram_quantile(0.95, sum by (le, db_operation_name) (rate(db_client_operation_duration_seconds_bucket{service_name="cowrite-api"}[5m])))
+
+# Prometheus: conexões de colaboração e salas, somando as instâncias
+sum(cowrite_collab_open_connections{service_name="cowrite-api"})
+sum(cowrite_collab_active_rooms{service_name="cowrite-api"})
 
 # Prometheus: contadores de negócio
 cowrite_documents_created_total
@@ -138,6 +145,7 @@ Configuração em `server/api/src/common/telemetry/` (`sdk.ts`, `fastify-telemet
 - **HTTP (Fastify):** um span `SERVER` por requisição com `http.request.method`, `http.route`, `url.path` (redigido) e `http.response.status_code`. Rotas `/api/auth/*` do Better Auth são normalizadas para o endpoint real (`/api/auth/sign-in/email`, `/api/auth/reset-password/:token`, etc.). Rotas `/health`, `/docs/*` e `/api/auth/open-api/generate-schema` ficam fora do Tempo para evitar ruído.
 - **Auth e permissão:** spans filhos `auth.require_session` e `auth.resolve_document_role` com IDs e papéis (sem PII).
 - **Domínio:** spans filhos em documentos (`documents.create`, `documents.list`, `documents.rename`, `documents.delete`, `documents.get_content`, `documents.save_content`), compartilhamento (`sharing.list_members`, `sharing.invite_member`, `sharing.update_member_role`, `sharing.remove_member`, `sharing.list_links`, `sharing.create_link`, `sharing.revoke_link`), administração de usuários (`users.list`, `users.get`, `users.update`, `users.delete`, `users.list_sessions`, `users.revoke_session`, `users.revoke_sessions`) e email (`email.send`).
+- **Colaboração:** um span `collab.upgrade` por tentativa de abrir o WebSocket em `/collab/:documentId`. Ele é a raiz do trace, porque o upgrade não passa pelo Fastify. `cowrite.collab.outcome` diz o resultado: `Accepted`, `UnknownPath`, `InvalidOrigin`, `NoSession`, `NoRole`, `InvalidHandshake`, `ClientGone` (saiu durante as checagens), `ShuttingDown` ou `UnexpectedError`. Uma conexão aceita leva também `cowrite.document.role` e `cowrite.document.via_link`.
 - **PostgreSQL (`postgres.js` v4):** um span `CLIENT` por query SQL via `node:diagnostics_channel` (`postgres:query`), com o texto SQL parametrizado (`$1`, `$2` — nunca os valores).
 - **HTTP de saída (`undici` / `fetch`):** chamadas ao Resend ganham span `CLIENT` filho de `email.send` via `@opentelemetry/instrumentation-undici`.
 
@@ -145,6 +153,9 @@ Configuração em `server/api/src/common/telemetry/` (`sdk.ts`, `fastify-telemet
 
 - **HTTP:** `http_server_request_duration_seconds` (histograma por `http_request_method`, `http_route`, `http_response_status_code`, incluindo `/health`) e `http_server_active_requests`.
 - **Banco de dados:** `db_client_operation_duration_seconds` por `db_operation_name`, `db_namespace` e `error_type`.
+- **Colaboração** (sem labels; cada instância conta as suas):
+  - `cowrite_collab_open_connections`: conexões WebSocket abertas (uma por aba)
+  - `cowrite_collab_active_rooms`: documentos com pelo menos uma conexão aberta
 - **Runtime Node.js:** event loop delay/utilization, GC e heap via `@opentelemetry/instrumentation-runtime-node`.
 - **Negócio** (meter `cowrite-api`, **nunca** leva IDs como label para evitar explosão de cardinalidade):
   - `cowrite_documents_created_total`
@@ -164,6 +175,8 @@ Configuração em `server/api/src/common/telemetry/` (`sdk.ts`, `fastify-telemet
 ### Logs
 
 Todo log do Pino (`request.log` e `VAppLogger`) sai no `stdout` em JSON e é encaminhado via OTLP para o Loki, levando `trace_id` e `span_id` do span ativo (inclusive `incoming request`, eventos de domínio, erros e `request completed`).
+
+A colaboração registra `collab connection opened`, `collab connection refused` (com `reason`) e `collab connection closed` (com `closeCode`: `1001` é a instância encerrando, `1006` é queda sem despedida, como a do heartbeat). Nenhuma leva o token de `?link=`.
 
 ## Dados sensíveis
 
