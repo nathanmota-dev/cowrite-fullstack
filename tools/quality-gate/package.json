@@ -1,0 +1,13 @@
+{
+  "name": "@cowrite/quality-gate",
+  "private": true,
+  "type": "commonjs",
+  "scripts": {
+    "lint": "biome check .",
+    "test": "node --test \"*.test.cjs\" \"ci/*.test.cjs\""
+  },
+  "devDependencies": {
+    "jscpd": "5.0.16",
+    "typescript": "5.9.3"
+  }
+}

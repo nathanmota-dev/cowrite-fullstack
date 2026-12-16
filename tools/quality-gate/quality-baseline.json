@@ -1,0 +1,94 @@
+{
+  "schemaVersion": 1,
+  "generatedFromCommit": "db9ad980ab5d",
+  "policy": {
+    "maxFileLines": 350,
+    "maxFunctionLines": 100,
+    "duplication": {
+      "minLines": 5,
+      "minTokens": 50,
+      "mode": "strict"
+    }
+  },
+  "layers": {
+    "backend": {
+      "coverage": {
+        "statements": {
+          "covered": 804,
+          "total": 936
+        },
+        "branches": {
+          "covered": 306,
+          "total": 415
+        },
+        "functions": {
+          "covered": 228,
+          "total": 252
+        },
+        "lines": {
+          "covered": 732,
+          "total": 838
+        }
+      },
+      "duplication": {
+        "duplicatedLines": 39,
+        "totalLines": 3854,
+        "fragments": 5
+      },
+      "violations": {
+        "lint": 0,
+        "oversizedFiles": 0,
+        "oversizedFunctions": 6
+      },
+      "oversized": {
+        "files": {},
+        "functions": {
+          "server/api/src/collab/collab-server.ts#FCollabPlugin": 105,
+          "server/api/src/common/telemetry/fastify-telemetry-plugin.ts#FTelemetryPlugin": 112,
+          "server/api/src/routes/documents/documents-routes.ts#FDocumentsRoutes": 159,
+          "server/api/src/routes/members/members-routes.ts#FMembersRoutes": 152,
+          "server/api/src/routes/share-links/share-links-routes.ts#FShareLinksRoutes": 114,
+          "server/api/src/routes/users/users-routes.ts#FUsersRoutes": 211
+        }
+      }
+    },
+    "frontend": {
+      "coverage": {
+        "statements": {
+          "covered": 690,
+          "total": 1033
+        },
+        "branches": {
+          "covered": 383,
+          "total": 696
+        },
+        "functions": {
+          "covered": 287,
+          "total": 449
+        },
+        "lines": {
+          "covered": 641,
+          "total": 937
+        }
+      },
+      "duplication": {
+        "duplicatedLines": 35,
+        "totalLines": 5814,
+        "fragments": 4
+      },
+      "violations": {
+        "lint": 0,
+        "oversizedFiles": 0,
+        "oversizedFunctions": 3
+      },
+      "oversized": {
+        "files": {},
+        "functions": {
+          "web/src/features/auth/showcase/login-showcase.tsx#LoginShowcase": 144,
+          "web/src/features/documents/document-page.tsx#DocumentPage": 111,
+          "web/src/features/users/user-sessions-section.tsx#UserSessionsSection": 103
+        }
+      }
+    }
+  }
+}

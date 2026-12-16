@@ -10,6 +10,12 @@
       "dependsOn": ["^typecheck"]
     },
     "test": {},
+    "test:coverage": {
+      "outputs": ["coverage/**"]
+    },
+    "bench": {
+      "cache": false
+    },
     "dev": {
       "cache": false,
       "persistent": true
