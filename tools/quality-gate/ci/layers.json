@@ -1,0 +1,37 @@
+{
+  "backend": {
+    "package": "@cowrite/api",
+    "sourceRoots": ["server/api/src"],
+    "lintTargets": ["server/api"],
+    "coverage": {
+      "root": "server/api",
+      "reportsDirectory": "server/api/coverage/unit",
+      "include": ["src/**/*.ts"],
+      "exclude": [
+        "src/**/*.{test,spec,bench}.ts",
+        "src/test/**",
+        "src/**/*.d.ts",
+        "src/**/*.gen.ts"
+      ]
+    }
+  },
+  "frontend": {
+    "package": "@cowrite/web",
+    "sourceRoots": ["web/src"],
+    "lintTargets": ["web"],
+    "coverage": {
+      "root": "web",
+      "reportsDirectory": "web/coverage/unit",
+      "include": ["src/**/*.{ts,tsx}"],
+      "exclude": [
+        "src/**/*.{test,spec,bench}.{ts,tsx}",
+        "src/test/**",
+        "src/**/*.d.ts",
+        "src/**/*.gen.ts",
+        "src/components/ui/**",
+        "src/hooks/use-mobile.ts"
+      ]
+    },
+    "vendored": ["src/components/ui/**", "src/hooks/use-mobile.ts"]
+  }
+}

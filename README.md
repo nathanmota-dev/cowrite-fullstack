@@ -42,8 +42,22 @@ UPDATE "user" SET role = 'admin' WHERE email = 'voce@exemplo.com';
 | `pnpm dev:api`   | só a API                  |
 | `pnpm build`     | build de tudo                         |
 | `pnpm typecheck` | checagem de tipos de tudo             |
+| `pnpm quality:reports` | coverage e relatório do Biome das duas camadas (precisa do Postgres de teste) |
+| `pnpm quality:check` | quality gate das duas camadas contra o baseline (`quality:backend` / `quality:frontend` para uma só) |
+| `pnpm quality:baseline` | regrava `tools/quality-gate/quality-baseline.json` com as métricas atuais |
+| `pnpm bench`     | microbenchmarks (`*.bench.ts`) das duas camadas |
+| `pnpm perf:check` | mede a `main` e a árvore atual nesta máquina e compara (`--base <ref>` para outra base) |
 | `pnpm obs:up`    | sobe o Grafana LGTM (`otel-lgtm`)     |
 | `pnpm obs:down`  | para o Grafana LGTM (`otel-lgtm`)     |
+
+### Quality gate e performance
+
+Cada PR roda o quality gate por camada (job `quality` do Backend CI e do Frontend CI) e o workflow
+Performance. O gate compara coverage, Biome, duplicação e tamanho de arquivos e funções com o
+baseline commitado no commit base do PR: nada pode piorar. Depois do merge, o workflow
+`Promote quality baseline` mede a `main` de novo e o bot commita o baseline quando alguma
+métrica melhorou. O workflow `PR Validation` mantém um comentário no PR com os relatórios.
+Os scripts ficam em `tools/quality-gate/` e a decisão está no `SPEC.md` (decisão 19).
 
 Docs da API (Swagger + Scalar): http://localhost:3333/docs
 Observabilidade (Grafana LGTM): http://localhost:3001 — guia e consultas em `docs/observabilidade.md`.

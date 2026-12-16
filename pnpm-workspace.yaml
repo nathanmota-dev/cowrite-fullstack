@@ -5,6 +5,7 @@ packages:
   - web
   - contracts
   - server/*
+  - tools/*
 allowBuilds:
   "@biomejs/biome": true
   esbuild: true

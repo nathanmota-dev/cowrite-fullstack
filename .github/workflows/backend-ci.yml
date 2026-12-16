@@ -16,6 +16,9 @@ on:
       - "biome.json"
       - "tsconfig.base.json"
       - ".github/workflows/backend-ci.yml"
+      - ".github/workflows/quality-gate.yml"
+      # Gate scripts and the committed quality baseline.
+      - "tools/quality-gate/**"
 
 permissions:
   contents: read
@@ -79,7 +82,9 @@ jobs:
         id: lint
         if: ${{ !cancelled() }}
         continue-on-error: true
-        run: pnpm exec turbo run lint --filter="$FILTER"
+        run: |
+          pnpm exec turbo run lint --filter="$FILTER"
+          node tools/quality-gate/ci/lint.cjs backend
 
       - name: Typecheck
         id: typecheck
@@ -87,11 +92,23 @@ jobs:
         continue-on-error: true
         run: pnpm exec turbo run typecheck --filter="$FILTER"
 
-      - name: Unit tests (Vitest)
+      - name: Unit tests (Vitest) with coverage
         id: test
         if: ${{ !cancelled() }}
         continue-on-error: true
-        run: pnpm exec turbo run test --filter="$FILTER"
+        run: node tools/quality-gate/ci/coverage.cjs backend
+
+      - name: Upload layer reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-checks-${{ github.run_id }}-${{ github.run_attempt }}
+          retention-days: 14
+          if-no-files-found: warn
+          include-hidden-files: true
+          path: |
+            server/api/coverage/unit/
+            reports/backend/
 
       - name: Enforce blocking checks
         if: ${{ !cancelled() }}
@@ -105,8 +122,17 @@ jobs:
           [[ "$AUDIT" == "success" ]] || failures+=("critical dependency audit")
           [[ "$LINT" == "success" ]] || failures+=("lint")
           [[ "$TYPECHECK" == "success" ]] || failures+=("typecheck")
-          [[ "$TEST" == "success" ]] || failures+=("unit tests")
+          [[ "$TEST" == "success" ]] || failures+=("unit tests with coverage")
           if (( ${#failures[@]} > 0 )); then
             printf 'Blocking backend checks failed: %s\n' "${failures[*]}"
             exit 1
           fi
+
+  quality:
+    name: Quality gate
+    needs: checks
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/quality-gate.yml
+    with:
+      layer: backend
+      artifact: backend-checks-${{ github.run_id }}-${{ github.run_attempt }}

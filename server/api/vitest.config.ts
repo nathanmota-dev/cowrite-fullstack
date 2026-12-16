@@ -6,6 +6,14 @@ export default defineConfig({
     globalSetup: ['./src/test/global-setup.ts'],
     // The test files share one database: run them one at a time.
     fileParallelism: false,
+    // Same scope as the backend layer in tools/quality-gate/ci/layers.json.
+    coverage: {
+      provider: 'v8',
+      reporter: ['text-summary', 'json-summary'],
+      reportsDirectory: './coverage/unit',
+      include: ['src/**/*.ts'],
+      exclude: ['src/**/*.{test,spec,bench}.ts', 'src/test/**', 'src/**/*.d.ts', 'src/**/*.gen.ts'],
+    },
     env: {
       NODE_ENV: 'test',
       DATABASE_URL: 'postgres://cowrite:cowrite@localhost:5432/cowrite_test',
