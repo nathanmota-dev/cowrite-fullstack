@@ -13,6 +13,8 @@ import {
 } from '@/components/ui/empty'
 import { Skeleton } from '@/components/ui/skeleton'
 import { AppHeader } from '@/features/app/app-header'
+import { PresenceAvatars } from '@/features/collab/presence-avatars'
+import { FUseCollab } from '@/features/collab/use-collab'
 import { GuestBanner, type IGuest } from '@/features/sharing/guest-banner'
 import { RoleBadge } from '@/features/sharing/role-badge'
 import { ShareDialog } from '@/features/sharing/share-dialog'
@@ -21,11 +23,13 @@ import { DeleteDocumentDialog } from './delete-document-dialog'
 import { FDocumentTitle } from './document-format'
 import { FUseDocument } from './document-queries'
 import { DocumentTitleInput } from './document-title-input'
-import { FDocumentErrorMessage } from './documents-error'
+import { FDocumentErrorMessage, FIsAccessError } from './documents-error'
 import { DocumentEditor } from './editor/document-editor'
 
 interface IDocumentPageProps {
   documentId: string
+  /** Who is looking, account or guest. */
+  userId: string
   /** Token of the share link in the URL. */
   linkToken?: string
   /** Set when the person has no account and entered by the link. */
@@ -36,21 +40,26 @@ interface IDocumentPageProps {
  * `/docs/$documentId`: the document's title and its editor, read-only below the editor role.
  * The actions follow the person's role; the API enforces it.
  */
-export function DocumentPage({ documentId, linkToken, guest }: IDocumentPageProps) {
+export function DocumentPage({ documentId, userId, linkToken, guest }: IDocumentPageProps) {
   const navigate = useNavigate()
-  const document = FUseDocument({ documentId, linkToken })
+  const query = FUseDocument({ documentId, linkToken })
   const [deleting, setDeleting] = useState(false)
 
   const [sharing, setSharing] = useState(false)
 
-  const VIsOwner = document.data ? FHasMinRole(document.data.role, 'owner') : false
+  // A refetch that fails for another reason, such as the API restarting, keeps the document on
+  // screen: an error in its place would take the editor away with what was not saved yet.
+  const document = FIsAccessError(query.error) ? undefined : query.data
+  const { users } = FUseCollab({ documentId, linkToken, enabled: document !== undefined })
 
-  const VIsMissing =
-    document.error instanceof CApiError && document.error.VCode === 'DocumentNotFound'
+  const VIsOwner = document ? FHasMinRole(document.role, 'owner') : false
+
+  const VIsMissing = query.error instanceof CApiError && query.error.VCode === 'DocumentNotFound'
 
   return (
     <div className="flex min-h-svh flex-col">
       <AppHeader isGuest={guest !== undefined}>
+        <PresenceAvatars users={users} currentUserId={userId} />
         {VIsOwner && (
           <>
             <Button variant="ghost" onClick={() => setDeleting(true)}>
@@ -59,7 +68,7 @@ export function DocumentPage({ documentId, linkToken, guest }: IDocumentPageProp
             </Button>
             <Button onClick={() => setSharing(true)}>
               <UserPlusIcon data-icon="inline-start" />
-              Compartilhar
+              <span className="max-sm:sr-only">Compartilhar</span>
             </Button>
           </>
         )}
@@ -75,7 +84,7 @@ export function DocumentPage({ documentId, linkToken, guest }: IDocumentPageProp
           </Button>
         )}
 
-        {document.isPending ? (
+        {query.isPending ? (
           <div
             className="grid gap-4"
             role="status"
@@ -86,7 +95,7 @@ export function DocumentPage({ documentId, linkToken, guest }: IDocumentPageProp
             <Skeleton className="h-4 w-full" />
             <Skeleton className="h-4 w-5/6" />
           </div>
-        ) : document.isError ? (
+        ) : !document ? (
           <Empty className="flex-none border py-12">
             <EmptyHeader>
               <EmptyMedia variant="icon">
@@ -98,7 +107,7 @@ export function DocumentPage({ documentId, linkToken, guest }: IDocumentPageProp
               <EmptyDescription>
                 {linkToken && VIsMissing
                   ? 'O link pode ter expirado ou sido revogado. Peça um novo para quem compartilhou.'
-                  : FDocumentErrorMessage(document.error)}
+                  : FDocumentErrorMessage(query.error)}
               </EmptyDescription>
             </EmptyHeader>
             <EmptyContent>
@@ -114,28 +123,28 @@ export function DocumentPage({ documentId, linkToken, guest }: IDocumentPageProp
         ) : (
           <>
             <div className="grid justify-items-start gap-3 *:first:w-full">
-              {FHasMinRole(document.data.role, 'editor') ? (
-                <DocumentTitleInput document={document.data} linkToken={linkToken} />
+              {FHasMinRole(document.role, 'editor') ? (
+                <DocumentTitleInput document={document} linkToken={linkToken} />
               ) : (
                 <h1 className="font-heading text-4xl font-semibold tracking-tight break-words">
-                  {FDocumentTitle(document.data.title)}
+                  {FDocumentTitle(document.title)}
                 </h1>
               )}
-              <RoleBadge role={document.data.role} />
+              <RoleBadge role={document.role} />
             </div>
             <DocumentEditor
               documentId={documentId}
               linkToken={linkToken}
-              editable={FHasMinRole(document.data.role, 'editor')}
+              editable={FHasMinRole(document.role, 'editor')}
             />
           </>
         )}
       </main>
-      {VIsOwner && document.data && (
-        <ShareDialog document={document.data} open={sharing} onClose={() => setSharing(false)} />
+      {VIsOwner && document && (
+        <ShareDialog document={document} open={sharing} onClose={() => setSharing(false)} />
       )}
       <DeleteDocumentDialog
-        document={deleting && document.data ? document.data : null}
+        document={deleting && document ? document : null}
         onClose={() => setDeleting(false)}
         onDeleted={() => navigate({ to: '/home' })}
       />

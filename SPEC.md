@@ -113,7 +113,7 @@ Rotas do Better Auth em `/api/auth/*`, servidas pela API. Elas respondem e se do
 Rotas em `/documents` (tag `Documents` no Scalar), todas com sessão (criar e listar exigem conta): criar (`POST`), listar (`GET`, paginado, por `updatedAt` desc; `scope=owned` para os meus e `scope=shared` para os que me convidaram), ver (`GET /:documentId`, mínimo `viewer`), renomear (`PATCH /:documentId`, mínimo `editor`) e apagar (`DELETE /:documentId`, só o dono, definitivo). O título é opcional (até 200 caracteres); vazio aparece como "Sem título".
 
 - **`/home`:** abas "Meus documentos" e "Compartilhados comigo" (na URL, `?scope=shared`), com título, quando foi editado, menu de ações, estado vazio e paginação. Nos meus: renomear em diálogo e apagar com confirmação. Nos compartilhados: o dono, o meu papel, renomear (`editor`) e "Sair do documento" com confirmação. "Novo documento" cria um documento vazio e abre.
-- **`/docs/$documentId`:** título editável no lugar (salva ao sair do campo ou com Enter) para `editor` ou acima, "Compartilhar" e "Apagar" para o dono, o meu papel e o editor do conteúdo. Sem acesso, mostra "Documento não encontrado".
+- **`/docs/$documentId`:** título editável no lugar (salva ao sair do campo ou com Enter) para `editor` ou acima, "Compartilhar" e "Apagar" para o dono, o meu papel e o editor do conteúdo. O header mostra os avatares de quem está no documento. Sem acesso, mostra "Documento não encontrado". Uma recarga em segundo plano que falha por outro motivo (API fora do ar) mantém o documento na tela, para não tirar o editor com texto não salvo.
 - **Conteúdo (provisório, até a colaboração):** `GET /documents/:documentId/content` (mínimo `viewer`) e `PUT` (mínimo `editor`, corpo até 1 MiB) leem e substituem o conteúdo inteiro, o JSON do Tiptap, na tabela `document_contents`. Salvar também atualiza o `updatedAt` do documento. Quem salva por último ganha: não há edição simultânea nesta etapa.
 - **Editor:** Tiptap com os blocos da decisão #6 e os atalhos de Markdown do `StarterKit`. Para `editor` ou acima, uma barra fixa no topo (desfazer, refazer, negrito, itálico, código, H1 a H3, listas e bloco de código, cada botão com o atalho numa dica) mostra também o estado: "Alterações não salvas", "Salvando…", "Salvo" ou "Não foi possível salvar" com "Tentar de novo". O conteúdo é salvo sozinho 1,5 s depois da última alteração, ou na hora com Ctrl/⌘+S; uma gravação por vez, e fechar a aba com alteração pendente pede confirmação. Para `commenter` e `viewer` o conteúdo é só leitura, sem barra.
 - O front chama as rotas da API com `FApiRequest` (`web/src/lib/api-client.ts`), que manda o cookie, valida a resposta com o schema do `contracts` e lança `CApiError` com o `code` do erro. Os dados passam pelo TanStack Query (`web/src/features/documents/document-queries.ts`).
@@ -167,16 +167,43 @@ Vale o maior papel que se aplicar:
 ### Onde a regra é aplicada
 
 - API: o `preHandler` `FRequireDocumentRole(<papel mínimo>)` (`server/api/src/documents/document-access.ts`) roda depois do `FRequireSession`, resolve o papel com `FResolveDocumentRole` (dono, membro e link numa consulta só; o token vem de `?link=`) e cada rota declara o mínimo exigido. Nenhum handler checa `owner_id` por conta própria. Quem não tem papel nenhum recebe `404 DocumentNotFound`, para não revelar que o documento existe; quem tem papel abaixo do mínimo recebe `403 Forbidden`.
-- Colaboração: o papel é resolvido no upgrade HTTP do WebSocket e fica preso à conexão. Updates vindos de `viewer` ou `commenter` são descartados no servidor e a conexão recebe um aviso. Se a permissão for revogada, a API publica `perm:<docId>` no Redis e o servidor de colaboração derruba ou rebaixa as conexões afetadas.
+- Colaboração: o papel é resolvido no upgrade HTTP do WebSocket (`server/api/src/collab/collab-upgrade.ts`) e fica preso à conexão. O upgrade não passa pelas rotas nem pelos `preHandler`s do Fastify, então origem, sessão e papel são checados ali. **A partir da #9 e da #10:** updates vindos de `viewer` ou `commenter` são descartados no servidor e a conexão recebe um aviso. Se a permissão for revogada, a API publica `perm:<docId>` no Redis e o servidor de colaboração derruba ou rebaixa as conexões afetadas.
 
 ## Colaboração em tempo real
+
+**O que já existe (#3):** o WebSocket por documento, as salas em memória, quem está online, o heartbeat e a reconexão, descritos em "Conexão e presença". O texto continua por REST. As seções seguintes descrevem o desenho completo, que chega com Redis (#9), Yjs (#10) e presença no editor (#11).
+
+### Conexão e presença
+
+O servidor fica em `server/api/src/collab/`, no mesmo servidor HTTP da API, sobre a lib `ws`; o cliente, em `web/src/features/collab/`, sobre o `WebSocket` do navegador.
+
+- **Upgrade:** `GET /collab/:documentId?link=<token opcional>`, com o cookie de sessão. As checagens rodam nesta ordem, e a recusa é uma resposta HTTP sem corpo, antes do handshake:
+
+| Resposta | Quando |
+| -------- | ------ |
+| `404` | Outro caminho, ou `documentId` que não é uuid |
+| `403` | `Origin` ausente ou diferente da origem de `WEB_URL`. O CORS não protege WebSocket: sem isso, outro site abriria o socket com o cookie da vítima |
+| `401` | Sem sessão (a anônima vale) |
+| `403` | Sem papel no documento, igual para documento que não existe |
+| `400`, `405` | Handshake de WebSocket malformado (resposta da lib `ws`) |
+| `500`, `503` | Erro inesperado; instância encerrando |
+
+- **Mensagens:** frame de texto é JSON de controle, validado com `VCollabServerMessageSchema` (`contracts`); frame binário fica reservado para o Yjs. O servidor manda `{ type: 'presence', users: [{ userId, name, isAnonymous }] }`, sempre com a lista completa, e `{ type: 'heartbeat' }`. O cliente não manda nada: o que chegar é ignorado, e acima de 64 KiB a conexão fecha (`1009`).
+- **Presença:** nome e id vêm da sessão, nunca do cliente, e o email não é enviado. Todo papel aparece, inclusive convidado. Uma pessoa com várias abas aparece uma vez e só sai ao fechar a última. A lista é de uma instância só até a #9.
+- **Heartbeat:** a cada 25 s, o servidor manda um `ping` do protocolo e a mensagem `heartbeat` (o JavaScript do navegador não enxerga o `ping`). Quem não respondeu ao `ping` anterior é desconectado.
+- **Reconexão:** o cliente espera 1 s, 2 s, 4 s… até 30 s, com metade da espera aleatória, e tenta na hora quando o navegador volta a ficar online. Sem nenhuma mensagem por 60 s, considera a conexão morta. O navegador esconde o motivo de uma recusa, então, quando uma tentativa falha sem abrir, o cliente consulta `GET /documents/:documentId`: sem acesso, para de tentar e a página mostra o estado de erro; qualquer outra falha, continua tentando.
+- **Encerramento:** no `preClose` do Fastify, a API fecha as conexões com `1001` e corta em 5 s quem não responder. No `onClose` seria tarde: ele só roda depois que o servidor HTTP fecha, e um socket aberto impede isso.
+- **Tela:** avatares no header do documento, a própria pessoa primeiro ("Você"), até 5 (2 em telas estreitas) e "+N", com o nome numa dica. Enquanto o socket está caído os avatares somem, porque a lista antiga poderia mostrar quem já saiu; a edição e o salvamento por REST continuam.
+- **Limite até a #9:** quem perde o acesso com o documento aberto continua na presença até reconectar; as rotas REST já barram a leitura e a edição.
+
+### Desenho completo
 
 Cada documento é uma sala no servidor de colaboração, que guarda um `Y.Doc` em memória enquanto houver alguém conectado. O transporte é WebSocket binário com o protocolo do y-protocols: mensagens `sync` (conteúdo) e `awareness` (presença).
 
 ### Entrar num documento
 
 1. O cliente abre `wss://api.nathanmota.dev/collab/:docId?link=<token opcional>` com o cookie de sessão.
-2. No upgrade, o servidor valida a sessão no Better Auth e resolve o papel. Sem papel, responde 403 e não abre o socket.
+2. No upgrade, o servidor valida a origem e a sessão e resolve o papel. Sem papel, responde 403 e não abre o socket.
 3. Se a sala não existe nesta instância, carrega o documento (snapshot + updates posteriores) e assina o canal Redis do documento.
 4. Sync step 1: o cliente manda seu state vector; o servidor responde com o que falta (sync step 2) e pede o que o cliente tem de novo.
 5. A partir daí, cada edição local vira um update binário de poucos bytes.
@@ -286,8 +313,8 @@ Um recurso: perguntar sobre os documentos a que o usuário tem acesso e receber 
 
 Implementada na API com envio via OTLP/HTTP Protobuf para a stack Grafana LGTM (`grafana/otel-lgtm` no `docker-compose.yml`, porta `3001`, via `pnpm obs:up`). Guia completo e consultas em `docs/observabilidade.md`.
 
-- **Traces:** span `SERVER` por requisição HTTP (com rotas `/api/auth/*` normalizadas; `/health` e `/docs` fora do Tempo), spans filhos de auth/permissão e operações de domínio, spans `CLIENT` por query SQL via `diagnostics_channel` do `postgres.js` (apenas placeholders `$1`) e spans de saída HTTP (`undici`/Resend). Futuramente: jobs do BullMQ e spans manuais na colaboração (upgrade e gravação em lote).
-- **Métricas:** `http_server_request_duration_seconds`, `http_server_active_requests`, `db_client_operation_duration_seconds`, runtime Node.js e contadores de negócio sem IDs como labels. Futuramente: conexões WebSocket, salas ativas, updates/s e fila do BullMQ.
+- **Traces:** span `SERVER` por requisição HTTP (com rotas `/api/auth/*` normalizadas; `/health` e `/docs` fora do Tempo), spans filhos de auth/permissão e operações de domínio, span `collab.upgrade` por tentativa de conexão WebSocket, spans `CLIENT` por query SQL via `diagnostics_channel` do `postgres.js` (apenas placeholders `$1`) e spans de saída HTTP (`undici`/Resend). Futuramente: jobs do BullMQ e o span da gravação em lote na colaboração.
+- **Métricas:** `http_server_request_duration_seconds`, `http_server_active_requests`, `db_client_operation_duration_seconds`, conexões WebSocket abertas, salas ativas, runtime Node.js e contadores de negócio sem IDs como labels. Futuramente: updates/s e fila do BullMQ.
 - **Logs:** Pino estruturado (stdout + OTLP -> Loki) com `trace_id` e `span_id` em todas as linhas da requisição e redação de `?link=`, `?token=` e `/api/auth/reset-password/:token`.
 
 ## Fases
@@ -302,8 +329,8 @@ Cada fase tem uma issue no GitHub que serve de plano de implementação; cada um
 | Conteúdo por REST | Editor Tiptap com barra fixa e conteúdo salvo por `GET`/`PUT` (`document_contents`), sem tempo real | — | Concluída |
 | Observabilidade (API) | OpenTelemetry (traces, logs correlacionados e métricas) + Grafana LGTM (`otel-lgtm`) em todas as rotas da API | — | Concluída |
 | Usuários | Área do admin: listar, editar, apagar usuários e revogar sessões | — | Concluída |
-| WebSocket puro | `/collab/:documentId` com `ws`, salas em memória, quem está online, heartbeat e reconexão; o texto continua por REST | #3 | A fazer |
-| Redis | Pub/sub entre instâncias e permissões ao vivo (`perm:<docId>`) | #9 | Depois da #3 |
+| WebSocket puro | `/collab/:documentId` com `ws`, salas em memória, quem está online, heartbeat e reconexão; o texto continua por REST | #3 | Concluída |
+| Redis | Pub/sub entre instâncias e permissões ao vivo (`perm:<docId>`) | #9 | A fazer |
 | Yjs | Edição simultânea e log de updates no Postgres; migra `document_contents` para Yjs | #10 | Depois da #9 |
 | Presença no editor | Cursores, seleções, estado da conexão e rate limit por conexão | #11 | Depois da #10 |
 | Snapshots e versões | R2, compactação (BullMQ/worker) e histórico de versões | — | Depois da colaboração |

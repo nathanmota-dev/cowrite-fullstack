@@ -42,6 +42,8 @@ interface ITelemetryInstruments {
   usersRoleUpdated: Counter
   usersDeleted: Counter
   userSessionsRevoked: Counter
+  collabConnections: UpDownCounter
+  collabRooms: UpDownCounter
 }
 
 const VInstrumentCache = new WeakMap<Meter, ITelemetryInstruments>()
@@ -109,6 +111,12 @@ function FGetInstruments(): ITelemetryInstruments {
     }),
     userSessionsRevoked: VMeter.createCounter('cowrite.users.sessions_revoked', {
       description: 'Number of session revocations made by an admin.',
+    }),
+    collabConnections: VMeter.createUpDownCounter('cowrite.collab.open_connections', {
+      description: 'Number of open collaboration WebSocket connections.',
+    }),
+    collabRooms: VMeter.createUpDownCounter('cowrite.collab.active_rooms', {
+      description: 'Number of documents with at least one open connection in this instance.',
     }),
   }
 
@@ -198,4 +206,12 @@ export function FIncrementUserDeleted(): void {
 /** Counts requests, not sessions: revoking every session of a user adds one with scope `all`. */
 export function FIncrementUserSessionsRevoked(VScope: 'one' | 'all'): void {
   FGetInstruments().userSessionsRevoked.add(1, { scope: VScope })
+}
+
+export function FAdjustCollabConnections(VDelta: 1 | -1): void {
+  FGetInstruments().collabConnections.add(VDelta)
+}
+
+export function FAdjustCollabRooms(VDelta: 1 | -1): void {
+  FGetInstruments().collabRooms.add(VDelta)
 }

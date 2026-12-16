@@ -6,6 +6,7 @@ import {
   type ZodTypeProvider,
 } from 'fastify-type-provider-zod'
 import { FAuthRoutes } from './auth/auth-routes'
+import { FRegisterCollab, type ICollabOptions } from './collab/collab-server'
 import { FRegisterDocs } from './common/docs/register-docs'
 import { FErrorHandler, FNotFoundHandler } from './common/errors/error-handler'
 import { FCreateLoggerOptions } from './common/logging/logger-options'
@@ -22,6 +23,7 @@ export function FBuildApp(
   VOptions: FastifyServerOptions = {
     logger: VEnv.NODE_ENV !== 'test' ? FCreateLoggerOptions() : false,
   },
+  VCollabOptions: ICollabOptions = {},
 ) {
   // Request logs are emitted inside `FRegisterTelemetry` so every line carries `trace_id`/`span_id`.
   const VApp = Fastify({
@@ -49,6 +51,7 @@ export function FBuildApp(
   VApp.register(FMembersRoutes, { prefix: '/documents/:documentId/members' })
   VApp.register(FShareLinksRoutes, { prefix: '/documents/:documentId/share-links' })
   VApp.register(FUsersRoutes, { prefix: '/admin/users' })
+  VApp.register(FRegisterCollab, VCollabOptions)
 
   return VApp
 }

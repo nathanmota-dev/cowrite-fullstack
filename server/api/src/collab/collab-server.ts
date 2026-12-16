@@ -1,0 +1,140 @@
+import { randomUUID } from 'node:crypto'
+import type { IncomingMessage } from 'node:http'
+import type { Duplex } from 'node:stream'
+import type { FastifyInstance } from 'fastify'
+import fp from 'fastify-plugin'
+import { type WebSocket, WebSocketServer } from 'ws'
+import { FAdjustCollabConnections } from '../common/telemetry/metrics'
+import { FExtractPathname, FRedactSensitiveUrl } from '../common/telemetry/route-normalizer'
+import { FWithSpan } from '../common/telemetry/spans'
+import { FAuthorizeUpgrade, FRefuseUpgrade, type ICollabIdentity } from './collab-upgrade'
+import { FStartHeartbeat } from './heartbeat'
+import type { ICollabConnection } from './room'
+import { CRoomRegistry } from './room-registry'
+
+/** The client has nothing to send yet, so anything bigger is abuse. */
+export const VCollabMaxPayloadBytes = 64 * 1024
+
+/** Close code "going away": the instance is stopping and the client should reconnect. */
+const VGoingAwayCode = 1001
+
+export interface ICollabOptions {
+  /** Time between pings. A client that misses one is dropped on the next. */
+  heartbeatIntervalMs?: number
+  /** How long a shutdown waits for the clients to close before it cuts them. */
+  closeTimeoutMs?: number
+  rooms?: CRoomRegistry
+}
+
+/**
+ * Collaboration server: one WebSocket per open document at `/collab/:documentId`, on the same
+ * HTTP server as the API. Today it only tells who is in the document; what the client sends is
+ * ignored.
+ */
+async function FCollabPlugin(VApp: FastifyInstance, VOptions: ICollabOptions) {
+  const VHeartbeatIntervalMs = VOptions.heartbeatIntervalMs ?? 25_000
+  const VCloseTimeoutMs = VOptions.closeTimeoutMs ?? 5_000
+  const VRooms = VOptions.rooms ?? new CRoomRegistry()
+
+  const VServer = new WebSocketServer({ noServer: true, maxPayload: VCollabMaxPayloadBytes })
+  const VHeartbeat = FStartHeartbeat(VServer.clients, VHeartbeatIntervalMs)
+  let VIsClosing = false
+
+  function FOpenConnection(VSocket: WebSocket, VIdentity: ICollabIdentity): void {
+    const { documentId: VDocumentId, ...VPerson } = VIdentity
+    const VConnection: ICollabConnection = {
+      ...VPerson,
+      connectionId: randomUUID(),
+      socket: VSocket,
+    }
+    const VLogFields = {
+      connectionId: VConnection.connectionId,
+      documentId: VDocumentId,
+      userId: VConnection.userId,
+      role: VConnection.role,
+    }
+
+    // There is no `message` listener on purpose: `ws` reads and discards what arrives.
+    VSocket.on('error', (VError) => {
+      VApp.log.warn({ ...VLogFields, err: VError }, 'collab connection error')
+    })
+    VSocket.on('close', (VCode) => {
+      VRooms.MLeave(VDocumentId, VConnection)
+      FAdjustCollabConnections(-1)
+      VApp.log.info({ ...VLogFields, closeCode: VCode }, 'collab connection closed')
+    })
+    VHeartbeat.watch(VSocket)
+
+    FAdjustCollabConnections(1)
+    VApp.log.info(VLogFields, 'collab connection opened')
+    VRooms.MJoin(VDocumentId, VConnection)
+  }
+
+  async function FUpgrade(VRequest: IncomingMessage, VSocket: Duplex, VHead: Buffer) {
+    // The outcome starts as the one of a check that throws; every other end overwrites it.
+    const VAttributes = { 'cowrite.collab.outcome': 'UnexpectedError' }
+    await FWithSpan('collab.upgrade', VAttributes, async (VSpan) => {
+      const FSetOutcome = (VOutcome: string) =>
+        VSpan.setAttribute('cowrite.collab.outcome', VOutcome)
+
+      const { identity: VIdentity, refusal: VRefusal } = await FAuthorizeUpgrade(VRequest)
+
+      // The checks take a while: the client may have left meanwhile.
+      if (VSocket.destroyed || !VSocket.readable || !VSocket.writable) {
+        FSetOutcome('ClientGone')
+        VSocket.destroy()
+        return
+      }
+
+      if (VRefusal || VIsClosing) {
+        const VReason = VRefusal ?? 'ShuttingDown'
+        FSetOutcome(VReason)
+        VApp.log.info(
+          { reason: VReason, path: FRedactSensitiveUrl(FExtractPathname(VRequest.url ?? '')) },
+          'collab connection refused',
+        )
+        FRefuseUpgrade(VSocket, VReason)
+        return
+      }
+
+      VSpan.setAttributes({
+        'cowrite.document.id': VIdentity.documentId,
+        'cowrite.document.role': VIdentity.role,
+        'cowrite.document.via_link': Boolean(VIdentity.linkToken),
+        'cowrite.user.id': VIdentity.userId,
+        'cowrite.user.is_anonymous': VIdentity.isAnonymous,
+      })
+      // `ws` answers a malformed handshake by itself, without calling back.
+      FSetOutcome('InvalidHandshake')
+      VServer.handleUpgrade(VRequest, VSocket, VHead, (VWebSocket) => {
+        FSetOutcome('Accepted')
+        FOpenConnection(VWebSocket, VIdentity)
+      })
+    })
+  }
+
+  VApp.server.on('upgrade', (VRequest: IncomingMessage, VSocket: Duplex, VHead: Buffer) => {
+    // Without a listener, a connection reset during the checks would take the process down.
+    VSocket.on('error', () => VSocket.destroy())
+
+    FUpgrade(VRequest, VSocket, VHead).catch((VError: unknown) => {
+      VApp.log.error({ err: VError }, 'collab upgrade failed')
+      FRefuseUpgrade(VSocket, 'UnexpectedError')
+    })
+  })
+
+  // Not `onClose`: it only runs after the HTTP server closes, and an open socket prevents that.
+  VApp.addHook('preClose', async () => {
+    VIsClosing = true
+    VHeartbeat.stop()
+    for (const VSocket of VServer.clients) VSocket.close(VGoingAwayCode)
+
+    const VCutTimer = setTimeout(() => {
+      for (const VSocket of VServer.clients) VSocket.terminate()
+    }, VCloseTimeoutMs)
+    await new Promise<void>((VResolve) => VServer.close(() => VResolve()))
+    clearTimeout(VCutTimer)
+  })
+}
+
+export const FRegisterCollab = fp(FCollabPlugin, { name: 'collab' })
