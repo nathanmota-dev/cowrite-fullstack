@@ -1,0 +1,100 @@
+name: Promote quality baseline
+
+# After each merge to main, measures both layers again and, when the gate passes and
+# at least one metric improved, commits the new quality baseline to main. The next
+# pull request is then judged against the improved numbers, so they cannot slip back.
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - tools/quality-gate/quality-baseline.json
+      - "**.md"
+      - "docs/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-baseline-promotion
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    name: Measure and promote
+    # The bot's own promotion commit must not start another promotion.
+    if: ${{ !contains(github.event.head_commit.message, '[baseline-promotion]') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    # The API tests run against a real Postgres, as in Backend CI.
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: cowrite
+          POSTGRES_PASSWORD: cowrite
+          POSTGRES_DB: cowrite
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U cowrite"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Checkout the merged commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Coverage and Biome reports
+        id: reports
+        run: |
+          for layer in backend frontend; do
+            node tools/quality-gate/ci/coverage.cjs "$layer"
+            node tools/quality-gate/ci/lint.cjs "$layer"
+          done
+
+      - name: Evaluate quality metrics against the committed baseline
+        id: gate
+        continue-on-error: true
+        run: node tools/quality-gate/quality-gate.cjs
+
+      - name: Promote only improvements without regressions
+        if: steps.reports.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh auth setup-git
+          node tools/quality-gate/promote-baseline.cjs --push
+
+      - name: Publish job summary
+        if: always()
+        run: |
+          for report in reports/quality-gate.md reports/baseline-promotion.md; do
+            if [[ -f "$report" ]]; then cat "$report" >> "$GITHUB_STEP_SUMMARY"; fi
+          done
+
+      - name: Upload promotion evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: baseline-promotion-${{ github.sha }}-${{ github.run_attempt }}
+          retention-days: 14
+          if-no-files-found: warn
+          path: reports/

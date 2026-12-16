@@ -1,0 +1,177 @@
+name: Performance
+
+# Measures the PR base and the PR head back to back in the same job, so both numbers
+# come from the same runner. No benchmark baseline is committed. The base's benchmark
+# runner and gate measure and judge both trees, so a PR cannot weaken the rule it is
+# judged by; the PR's own gate scripts are covered by their tests.
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: performance-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  benchmarks:
+    name: Microbenchmarks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      BASE_MEASUREMENT: ${{ github.workspace }}/base-benchmarks.json
+    steps:
+      - name: Checkout pull request head
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: pr-head
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Checkout pull request base
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: pr-base
+          persist-credentials: false
+
+      - name: Select benchmark layers
+        id: changes
+        working-directory: pr-head
+        run: node tools/quality-gate/ci/benchmark-layers.cjs "$BASE_SHA" "$HEAD_SHA" >> "$GITHUB_OUTPUT"
+
+      # Before the gate lands on main, the base has nothing to measure: the head is
+      # measured alone and every scenario is reported as new.
+      - name: Check whether the base has benchmarks
+        id: base_tools
+        run: |
+          if [[ -f pr-base/tools/quality-gate/benchmark-gate.cjs ]]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::The PR base has no benchmarks yet; measuring only the head."
+          fi
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          package_json_file: pr-head/package.json
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: |
+            pr-head/pnpm-lock.yaml
+            pr-base/pnpm-lock.yaml
+
+      - name: Install head dependencies
+        working-directory: pr-head
+        run: pnpm install --frozen-lockfile
+
+      - name: Test gate scripts
+        id: infra
+        continue-on-error: true
+        working-directory: pr-head
+        run: pnpm --filter @cowrite/quality-gate test
+
+      - name: Install base dependencies
+        if: steps.changes.outputs.layers != '' && steps.base_tools.outputs.present == 'true'
+        working-directory: pr-base
+        run: pnpm install --frozen-lockfile
+
+      - name: Base microbenchmarks
+        id: base
+        if: steps.changes.outputs.layers != '' && steps.base_tools.outputs.present == 'true'
+        continue-on-error: true
+        working-directory: pr-base
+        env:
+          LAYERS: ${{ steps.changes.outputs.layers }}
+        run: |
+          for layer in ${LAYERS//,/ }; do node tools/quality-gate/ci/benchmark.cjs "$layer"; done
+          node tools/quality-gate/benchmark-gate.cjs --capture "$BASE_MEASUREMENT" --projects "$LAYERS"
+
+      - name: Use the base's benchmark runner and gate
+        if: steps.changes.outputs.layers != '' && steps.base_tools.outputs.present == 'true'
+        run: |
+          cp pr-base/tools/quality-gate/benchmark-gate.cjs pr-head/tools/quality-gate/benchmark-gate.cjs
+          cp pr-base/tools/quality-gate/ci/benchmark.cjs pr-base/tools/quality-gate/ci/common.cjs pr-head/tools/quality-gate/ci/
+
+      - name: Head microbenchmarks
+        id: head
+        if: steps.changes.outputs.layers != ''
+        continue-on-error: true
+        working-directory: pr-head
+        env:
+          LAYERS: ${{ steps.changes.outputs.layers }}
+        run: |
+          for layer in ${LAYERS//,/ }; do node tools/quality-gate/ci/benchmark.cjs "$layer"; done
+
+      - name: Compare head with base
+        id: gate
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        working-directory: pr-head
+        env:
+          LAYERS: ${{ steps.changes.outputs.layers }}
+          BASE_PRESENT: ${{ steps.base_tools.outputs.present }}
+        run: |
+          export BENCHMARK_BASELINE_LABEL="main@${BASE_SHA:0:12} (measured on this runner)"
+          if [[ -z "$LAYERS" ]]; then
+            node tools/quality-gate/benchmark-gate.cjs --projects ""
+          elif [[ "$BASE_PRESENT" == "true" ]]; then
+            node tools/quality-gate/benchmark-gate.cjs --baseline "$BASE_MEASUREMENT" --projects "$LAYERS"
+          else
+            export BENCHMARK_BASELINE_LABEL="main@${BASE_SHA:0:12} (no benchmarks yet)"
+            node tools/quality-gate/benchmark-gate.cjs --no-base --projects "$LAYERS"
+          fi
+
+      - name: Publish job summary
+        if: always()
+        run: |
+          if [[ -f pr-head/reports/performance.md ]]; then
+            cat pr-head/reports/performance.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            printf '# Performance\n\n**ERROR** — The report was not generated.\n' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload performance reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: performance-${{ github.run_id }}-${{ github.run_attempt }}
+          retention-days: 30
+          if-no-files-found: warn
+          path: |
+            base-benchmarks.json
+            pr-base/reports/benchmarks/
+            pr-head/reports/benchmarks/
+            pr-head/reports/performance.md
+            pr-head/reports/performance.json
+
+      - name: Enforce blocking performance checks
+        if: always()
+        env:
+          SELECTED: ${{ steps.changes.outputs.layers }}
+          BASE_PRESENT: ${{ steps.base_tools.outputs.present }}
+          INFRA: ${{ steps.infra.outcome }}
+          BASE: ${{ steps.base.outcome }}
+          HEAD: ${{ steps.head.outcome }}
+          GATE: ${{ steps.gate.outcome }}
+        run: |
+          failures=()
+          [[ "$INFRA" == "success" ]] || failures+=("gate script tests")
+          [[ -z "$SELECTED" || "$BASE_PRESENT" != "true" || "$BASE" == "success" ]] || failures+=("base microbenchmarks")
+          [[ -z "$SELECTED" || "$HEAD" == "success" ]] || failures+=("head microbenchmarks")
+          [[ "$GATE" == "success" ]] || failures+=("benchmark comparison")
+          if (( ${#failures[@]} > 0 )); then
+            printf 'Blocking performance checks failed: %s\n' "${failures[*]}"
+            exit 1
+          fi
