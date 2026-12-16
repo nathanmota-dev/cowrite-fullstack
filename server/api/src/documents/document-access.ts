@@ -1,4 +1,4 @@
-import { FHasMinRole, type TDocumentRole, VDocumentRoleRank } from '@cowrite/contracts'
+import { FHasMinRole, type TDocumentRole } from '@cowrite/contracts'
 import { and, eq } from 'drizzle-orm'
 import type { FastifyRequest } from 'fastify'
 import { CAppError } from '../common/errors/app-error'
@@ -6,6 +6,7 @@ import { FGetRequestSpan } from '../common/telemetry/fastify-telemetry-plugin'
 import { FWithSpan } from '../common/telemetry/spans'
 import { VDb } from '../db'
 import { type TDocumentRow, VDocumentMembers, VDocuments, VShareLinks, VUser } from '../db/schema'
+import { FHighestRole } from './document-role'
 import { FActiveLinkCondition, FHashLinkToken } from './share-links-service'
 
 declare module 'fastify' {
@@ -70,14 +71,6 @@ export async function FResolveDocumentRole(VInput: {
 
   const VRole = FHighestRole(VGrantedRoles)
   return VRole ? { document: VRow.document, ownerName: VRow.ownerName, role: VRole } : null
-}
-
-function FHighestRole(VRoles: TDocumentRole[]): TDocumentRole | null {
-  let VHighest: TDocumentRole | null = null
-  for (const VRole of VRoles) {
-    if (!VHighest || VDocumentRoleRank[VRole] > VDocumentRoleRank[VHighest]) VHighest = VRole
-  }
-  return VHighest
 }
 
 /**
