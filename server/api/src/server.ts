@@ -27,6 +27,7 @@ process.once('SIGTERM', () => void FShutdown('SIGTERM'))
 
 try {
   await VApp.listen({ host: VEnv.HOST, port: VEnv.PORT })
+  VApp.log.info({ mode: VEnv.COLLAB_REDIS_ENABLED ? 'redis' : 'local' }, 'collab initialized')
 } catch (VError) {
   VApp.log.error(VError)
   await FShutdownTelemetry()

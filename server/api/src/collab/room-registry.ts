@@ -19,8 +19,21 @@ export class CRoomRegistry {
 
   constructor(private readonly VIdleMs = 30000) {}
 
-  MStart(VUrl: string, VLog: FastifyBaseLogger, VRevalidateMs = 60000, VTtl = 60000) {
+  MStart(VUrl: string | undefined, VLog: FastifyBaseLogger, VRevalidateMs = 60000, VTtl = 60000) {
     this.VLog = VLog
+    if (VUrl) this.MStartRedis(VUrl, VLog, VTtl)
+    this.VTimers.push(
+      setInterval(() => {
+        for (const VRoom of this.VRooms.values()) if (!VRoom.MIsEmpty()) void this.MReconcile(VRoom)
+      }, 60000),
+      setInterval(() => {
+        for (const VId of this.VRooms.keys()) this.MCheckRoom(VId)
+      }, VRevalidateMs),
+    )
+    for (const VTimer of this.VTimers) VTimer.unref()
+  }
+
+  private MStartRedis(VUrl: string, VLog: FastifyBaseLogger, VTtl: number) {
     this.VBus = FRedisBus(
       VUrl,
       VLog,
@@ -61,10 +74,7 @@ export class CRoomRegistry {
         for (const [VId, VRoom] of this.VRooms) void this.MRefresh(VId, VRoom)
       },
     )
-    this.VTimers = [
-      setInterval(() => {
-        for (const VRoom of this.VRooms.values()) if (!VRoom.MIsEmpty()) void this.MReconcile(VRoom)
-      }, 60000),
+    this.VTimers.push(
       setInterval(() => {
         for (const [VId, VRoom] of this.VRooms) this.MAnnounce(VId, VRoom)
       }, 25000),
@@ -74,11 +84,7 @@ export class CRoomRegistry {
         },
         Math.min(1000, VTtl),
       ),
-      setInterval(() => {
-        for (const VId of this.VRooms.keys()) this.MCheckRoom(VId)
-      }, VRevalidateMs),
-    ]
-    for (const VTimer of this.VTimers) VTimer.unref()
+    )
   }
 
   async MStop() {
@@ -195,6 +201,8 @@ export class CRoomRegistry {
       if (this.VLog) {
         VRoom.VBuffer = new CUpdateBuffer(VId, this.VLog)
         VRoom.VOpening = this.MOpen(VId, VRoom)
+      }
+      if (this.VBus) {
         const VNew = VRoom
         void VRoom.VOpening.then(() => {
           if (this.VRooms.get(VId) !== VNew) return
@@ -206,7 +214,7 @@ export class CRoomRegistry {
     clearTimeout(VRoom.VIdle)
     VRoom.MJoin(VConnection)
     const VCurrent = VRoom
-    if (this.VBus)
+    if (VCurrent.VBuffer)
       void VRoom.VOpening.then(() => {
         if (this.VRooms.get(VId) !== VCurrent || VConnection.socket.readyState !== 1) return
         this.MAnnounce(VId, VCurrent)
@@ -253,8 +261,9 @@ export class CRoomRegistry {
     VRoom.MLeave(VConnection)
     this.MAnnounce(VId, VRoom)
     if (!VRoom.MIsEmpty()) return
-    void VRoom.VBuffer?.MFlush()
-    if (this.VBus) this.MIdle(VId, VRoom)
-    else this.MRemove(VId, VRoom)
+    if (VRoom.VBuffer) {
+      void VRoom.VBuffer.MFlush()
+      this.MIdle(VId, VRoom)
+    } else this.MRemove(VId, VRoom)
   }
 }
