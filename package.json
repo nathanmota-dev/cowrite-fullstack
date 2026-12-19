@@ -28,7 +28,7 @@
     "db:down": "docker compose down",
     "obs:up": "docker compose up -d otel-lgtm",
     "obs:down": "docker compose stop otel-lgtm",
-    "prepare": "git config core.hooksPath .github/hooks",
+    "prepare": "node -e \"if (require('node:fs').existsSync('.git')) require('node:child_process').execFileSync('git', ['config', 'core.hooksPath', '.github/hooks'], { stdio: 'inherit' })\"",
     "heroku-postbuild": "pnpm --filter @cowrite/api build"
   },
   "devDependencies": {
