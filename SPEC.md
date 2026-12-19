@@ -280,6 +280,8 @@ Hoje o documento é o log de updates no Postgres. R2 e compactação são etapas
 
 `COLLAB_REDIS_ENABLED` é lida na inicialização e tem padrão `true`. Com `false`, a API ignora `REDIS_URL` e opera em um único processo. As salas sincronizam edições, presença e cursores entre os sockets locais, revalidam permissões e recuperam o conteúdo do log no Postgres. O Postgres guarda as edições nos dois modos.
 
+No deploy inicial, a API roda no Heroku em um dyno web Basic, usando o PostgreSQL no Neon e `COLLAB_REDIS_ENABLED=false`. O GitHub Actions publica mudanças da `main` e verifica `/health`. O frontend é hospedado separadamente na Vercel. Configure `WEB_URL` no Heroku com a origem pública do frontend e `VITE_API_URL` na Vercel com a URL pública da API.
+
 Com Redis ligado, qualquer instância pode atender qualquer documento. Cada API exige `REDIS_URL`, com conexões separadas de publicação e assinatura. Os canais são `doc:<id>:presence`, `doc:<id>:sync`, `doc:<id>:awareness` e `perm:<id>`.
 
 Cada instância ignora o próprio UUID. Ao abrir uma sala ou reconectar, assina, anuncia a lista local e solicita as demais. Repete o anúncio a cada mudança e a cada 25 s. A última saída anuncia lista vazia. Listas remotas sem anúncio por 60 s expiram. Sem Redis, REST e salas locais continuam funcionando.

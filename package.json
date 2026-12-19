@@ -3,7 +3,7 @@
   "private": true,
   "packageManager": "pnpm@12.28.0",
   "engines": {
-    "node": ">=24"
+    "node": "24.x"
   },
   "scripts": {
     "dev": "turbo run dev",
@@ -28,7 +28,8 @@
     "db:down": "docker compose down",
     "obs:up": "docker compose up -d otel-lgtm",
     "obs:down": "docker compose stop otel-lgtm",
-    "prepare": "git config core.hooksPath .github/hooks"
+    "prepare": "git config core.hooksPath .github/hooks",
+    "heroku-postbuild": "pnpm --filter @cowrite/api build"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",

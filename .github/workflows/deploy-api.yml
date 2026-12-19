@@ -1,0 +1,48 @@
+name: Deploy API to Heroku
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "server/api/**"
+      - "contracts/**"
+      - ".github/workflows/deploy-api.yml"
+      - ".npmrc"
+      - "Procfile"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "tsconfig.base.json"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-api-heroku
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Deploy on Heroku
+        env:
+          HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
+        run: |
+          set -eu
+          : "${HEROKU_API_KEY:?Configure the HEROKU_API_KEY Actions secret}"
+          git -c credential.helper= -c credential.helper='!f() { printf "username=heroku\npassword=%s\n" "$HEROKU_API_KEY"; }; f' \
+            push https://git.heroku.com/cowrite-api.git HEAD:refs/heads/main
+
+      - name: Check API health
+        run: |
+          curl --fail --silent --show-error --retry 12 --retry-all-errors --retry-delay 5 --max-time 10 \
+            https://cowrite-api-0229fc5c47c8.herokuapp.com/health
