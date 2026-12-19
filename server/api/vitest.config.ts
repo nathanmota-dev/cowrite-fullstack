@@ -17,6 +17,7 @@ export default defineConfig({
     env: {
       NODE_ENV: 'test',
       DATABASE_URL: 'postgres://cowrite:cowrite@localhost:5432/cowrite_test',
+      COLLAB_REDIS_ENABLED: 'true',
       REDIS_URL: 'redis://127.0.0.1:6379',
       BETTER_AUTH_SECRET: 'test-secret-with-at-least-32-characters!',
       BETTER_AUTH_URL: 'http://localhost:3333',

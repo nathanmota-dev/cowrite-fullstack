@@ -128,7 +128,7 @@ Rotas da tag `Sharing` no Scalar. Só o dono compartilha; papéis concedidos: `e
 - **Entrar por link:** `/docs/<id>?link=<token>`. O front repassa o `link` nas chamadas do documento. Sem sessão, entra como convidado e vê uma faixa com o nome e "Criar conta".
 - **"Compartilhados comigo" = convites:** abrir um documento por link não o coloca na lista.
 - **Tela:** o diálogo "Compartilhar", na página do documento, convida, troca papéis, remove, cria e revoga links. A URL de um link novo some quando o diálogo fecha.
-- **Aviso de mudança:** toda mudança de membro, revogação de link e exclusão do documento chama `FNotifyPermissionChanged` (`server/api/src/documents/permission-events.ts`). Revalida as conexões locais e publica `perm:<docId>` no Redis.
+- **Aviso de mudança:** toda mudança de membro, revogação de link e exclusão do documento chama `FNotifyPermissionChanged` (`server/api/src/documents/permission-events.ts`). Revalida as conexões locais e, no modo distribuído, publica `perm:<docId>` no Redis.
 
 ### Papel global do usuário
 
@@ -167,7 +167,7 @@ Vale o maior papel que se aplicar:
 ### Onde a regra é aplicada
 
 - API: o `preHandler` `FRequireDocumentRole(<papel mínimo>)` (`server/api/src/documents/document-access.ts`) roda depois do `FRequireSession`, resolve o papel com `FResolveDocumentRole` (dono, membro e link numa consulta só; o token vem de `?link=`) e cada rota declara o mínimo exigido. Nenhum handler checa `owner_id` por conta própria. Quem não tem papel nenhum recebe `404 DocumentNotFound`, para não revelar que o documento existe; quem tem papel abaixo do mínimo recebe `403 Forbidden`.
-- Colaboração: o papel é resolvido no upgrade HTTP do WebSocket (`server/api/src/collab/collab-upgrade.ts`) e é revalidado enquanto a conexão estiver aberta. O upgrade não passa pelas rotas nem pelos `preHandler`s do Fastify, então origem, sessão e papel são checados ali. **A partir da #10:** updates vindos de `viewer` ou `commenter` são descartados no servidor e a conexão recebe um aviso. Se a permissão for revogada, a API publica `perm:<docId>` no Redis e o servidor de colaboração derruba ou rebaixa as conexões afetadas.
+- Colaboração: o papel é resolvido no upgrade HTTP do WebSocket (`server/api/src/collab/collab-upgrade.ts`) e é revalidado enquanto a conexão estiver aberta. O upgrade não passa pelas rotas nem pelos `preHandler`s do Fastify, então origem, sessão e papel são checados ali. **A partir da #10:** updates vindos de `viewer` ou `commenter` são descartados no servidor e a conexão recebe um aviso. Se a permissão for revogada, o servidor de colaboração derruba ou rebaixa as conexões afetadas. No modo distribuído, a API avisa as demais instâncias pelo canal `perm:<docId>` do Redis.
 
 ## Colaboração em tempo real
 
@@ -206,24 +206,24 @@ Cada documento é uma sala no servidor de colaboração, que guarda um `Y.Doc` e
 
 1. O cliente abre `wss://api.nathanmota.dev/collab/:docId?link=<token opcional>` com o cookie de sessão.
 2. No upgrade, o servidor valida a origem e a sessão e resolve o papel. Sem papel, responde 403 e não abre o socket.
-3. A instância assina `doc:<id>:sync`, aplica todo o log em ordem de `seq`, processa as mensagens recebidas durante a leitura e publica seu state vector. As outras salas respondem com a diferença, inclusive edições ainda no buffer. Após reconectar ao Redis, repetem a troca nas duas direções.
-4. Sync step 1: o cliente manda seu state vector; o servidor responde com o que falta (sync step 2) e pede o que o cliente tem de novo.
+3. A instância aplica todo o log em ordem de `seq`. No modo distribuído, assina `doc:<id>:sync` antes da leitura, processa as mensagens recebidas durante a carga e publica seu state vector. As outras salas respondem com a diferença, inclusive edições ainda no buffer. Após reconectar ao Redis, repetem a troca nas duas direções.
+4. Após a carga, cliente e servidor trocam state vectors (sync step 1) e enviam o que falta do outro lado (sync step 2). O servidor também envia os cursores já presentes na sala.
 5. A partir daí, cada edição local vira um update binário de poucos bytes.
 
 ### Uma edição
 
 1. O cliente aplica a edição localmente na hora (otimista) e envia o update.
 2. O servidor verifica o papel da conexão; se não for editor, descarta.
-3. Aplica no `Y.Doc` da sala, repassa aos outros sockets locais e publica no Redis para as outras instâncias.
+3. Aplica no `Y.Doc` da sala e repassa aos outros sockets locais. No modo distribuído, também publica no Redis para as outras instâncias.
 4. Enfileira o update no buffer de persistência do documento.
 
 Como o CRDT é comutativo e idempotente, a ordem de chegada não importa e reenviar um update não duplica nada. É isso que permite reconectar e só reenviar o que faltou.
 
 ### Presença (awareness)
 
-- Cursor, seleção, nome e cor de cada conexão, pelo awareness do y-protocols em frames do tipo 1. Efêmero: passa pelo Redis (`doc:<id>:awareness`), nunca vai para o banco.
+- Cursor, seleção, nome e cor de cada conexão, pelo awareness do y-protocols em frames do tipo 1. São efêmeros e o modo distribuído os propaga pelo Redis (`doc:<id>:awareness`).
 - **Identidade do servidor:** o cliente manda só a posição. Cada conexão controla um único `clientID`, o primeiro que usar; entradas de outros `clientID` são descartadas, para ninguém mover ou apagar o cursor alheio (a mesma pessoa pode retomar o `clientID` de uma conexão sua que caiu). O campo `user` é trocado por `{ id, name }` da sessão, e estado acima de 4 KiB é descartado. Todo papel manda awareness, inclusive `viewer` e `commenter`: o editor somente leitura é focável (`tabindex="0"`) para a seleção de quem lê aparecer.
-- A sala guarda um `Awareness` sem estado próprio. Quem conecta recebe os cursores atuais; o que chega de uma conexão vai para as conexões locais e para o Redis, e o que chega do Redis vai só para as locais. Ao fechar a conexão, o cursor dela é removido em todos. Uma instância que abre a sala pede os estados às outras, que respondem com os cursores das próprias conexões.
+- A sala guarda um `Awareness` sem estado próprio. Quem conecta recebe os cursores atuais. A sala repassa cada atualização às conexões locais e, no modo distribuído, às outras instâncias pelo Redis. Ao fechar a conexão, o cursor dela é removido em todos. No modo distribuído, uma instância que abre a sala pede os estados às outras, que respondem com os cursores das próprias conexões.
 - Expira sozinho se o cliente para de mandar sinal por 30 s, inclusive quando uma instância cai.
 - **Tela:** `@tiptap/extension-collaboration-caret`, com a cor de `FPresenceColor(id)`, igual à do avatar, e um rótulo com o nome ("Sem nome" quando vazio) que aparece quando o cursor se move e some depois de 3 s (sem fade com `prefers-reduced-motion`). A seleção usa a mesma cor com transparência. Ao desconectar, os cursores dos outros somem; ao voltar, reaparecem.
 
@@ -273,7 +273,9 @@ Hoje o documento é o log de updates no Postgres. R2 e compactação são etapas
 
 ## Escala horizontal
 
-Qualquer instância pode atender qualquer documento. Cada API usa `REDIS_URL` (obrigatória), com conexões separadas de publicação e assinatura. Os canais são `doc:<id>:presence`, `doc:<id>:sync`, `doc:<id>:awareness` e `perm:<id>`.
+`COLLAB_REDIS_ENABLED` é lida na inicialização e tem padrão `true`. Com `false`, a API ignora `REDIS_URL` e opera em um único processo. As salas sincronizam edições, presença e cursores entre os sockets locais, revalidam permissões e recuperam o conteúdo do log no Postgres. O Postgres guarda as edições nos dois modos.
+
+Com Redis ligado, qualquer instância pode atender qualquer documento. Cada API exige `REDIS_URL`, com conexões separadas de publicação e assinatura. Os canais são `doc:<id>:presence`, `doc:<id>:sync`, `doc:<id>:awareness` e `perm:<id>`.
 
 Cada instância ignora o próprio UUID. Ao abrir uma sala ou reconectar, assina, anuncia a lista local e solicita as demais. Repete o anúncio a cada mudança e a cada 25 s. A última saída anuncia lista vazia. Listas remotas sem anúncio por 60 s expiram. Sem Redis, REST e salas locais continuam funcionando.
 

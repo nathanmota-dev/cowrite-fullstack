@@ -99,7 +99,9 @@ describe('collab server', () => {
 
   describe('distributed rooms', () => {
     const VOther = FBuildApp({ logger: false }, { rooms: new CRoomRegistry(150) })
-    const VRedis = new Redis(VEnv.REDIS_URL, { lazyConnect: true })
+    if (!VEnv.REDIS_URL) throw new Error('Distributed room tests require REDIS_URL')
+    const VRedisUrl = new URL(VEnv.REDIS_URL)
+    const VRedis = new Redis(VRedisUrl.href, { lazyConnect: true })
     let VOtherUrl: string
     beforeAll(async () => {
       await VRedis.connect()
@@ -270,7 +272,7 @@ describe('collab server', () => {
           VSocket.destroy()
           return
         }
-        const VTarget = connect(Number(new URL(VEnv.REDIS_URL).port), '127.0.0.1')
+        const VTarget = connect(Number(VRedisUrl.port), VRedisUrl.hostname)
         VSocket.on('close', () => VTarget.destroy())
         VSocket.on('error', () => VTarget.destroy())
         VTarget.on('error', () => VSocket.destroy())

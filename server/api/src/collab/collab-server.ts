@@ -47,12 +47,8 @@ async function FCollabPlugin(VApp: FastifyInstance, VOptions: ICollabOptions) {
   const VHeartbeatIntervalMs = VOptions.heartbeatIntervalMs ?? 25_000
   const VCloseTimeoutMs = VOptions.closeTimeoutMs ?? 5_000
   const VRooms = VOptions.rooms ?? new CRoomRegistry()
-  VRooms.MStart(
-    VOptions.redisUrl ?? VEnv.REDIS_URL,
-    VApp.log,
-    VOptions.revalidateMs,
-    VOptions.presenceTtlMs,
-  )
+  const VRedisUrl = VEnv.COLLAB_REDIS_ENABLED ? (VOptions.redisUrl ?? VEnv.REDIS_URL) : undefined
+  VRooms.MStart(VRedisUrl, VApp.log, VOptions.revalidateMs, VOptions.presenceTtlMs)
   VApp.addHook('onRequest', (_VRequest, _VReply, VDone) =>
     VPermissionContext.run((VId) => VRooms.MNotify(VId), VDone),
   )
