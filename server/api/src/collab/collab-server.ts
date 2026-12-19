@@ -54,37 +54,6 @@ async function FCollabPlugin(VApp: FastifyInstance, VOptions: ICollabOptions) {
   const VHeartbeat = FStartHeartbeat(VServer.clients, VHeartbeatIntervalMs)
   let VIsClosing = false
 
-  function FOpenConnection(VSocket: WebSocket, VIdentity: ICollabIdentity): void {
-    const { documentId: VDocumentId, ...VPerson } = VIdentity
-    const VConnection: ICollabConnection = {
-      ...VPerson,
-      connectionId: randomUUID(),
-      socket: VSocket,
-    }
-    const VLogFields = {
-      connectionId: VConnection.connectionId,
-      documentId: VDocumentId,
-      userId: VConnection.userId,
-      role: VConnection.role,
-    }
-
-    // There is no `message` listener on purpose: `ws` reads and discards what arrives.
-    VSocket.on('error', (VError) => {
-      VApp.log.warn({ ...VLogFields, err: VError }, 'collab connection error')
-    })
-    VSocket.on('close', (VCode) => {
-      VRooms.MLeave(VDocumentId, VConnection)
-      FAdjustCollabConnections(-1)
-      VApp.log.info({ ...VLogFields, closeCode: VCode }, 'collab connection closed')
-    })
-    VHeartbeat.watch(VSocket)
-
-    FAdjustCollabConnections(1)
-    VApp.log.info(VLogFields, 'collab connection opened')
-    FSendMessage(VConnection, { type: 'role', role: VConnection.role })
-    VRooms.MJoin(VDocumentId, VConnection)
-  }
-
   async function FUpgrade(VRequest: IncomingMessage, VSocket: Duplex, VHead: Buffer) {
     // The outcome starts as the one of a check that throws; every other end overwrites it.
     const VAttributes = { 'cowrite.collab.outcome': 'UnexpectedError' }
@@ -123,7 +92,7 @@ async function FCollabPlugin(VApp: FastifyInstance, VOptions: ICollabOptions) {
       FSetOutcome('InvalidHandshake')
       VServer.handleUpgrade(VRequest, VSocket, VHead, (VWebSocket) => {
         FSetOutcome('Accepted')
-        FOpenConnection(VWebSocket, VIdentity)
+        FOpenConnection(VApp, VRooms, VHeartbeat, VWebSocket, VIdentity)
       })
     })
   }
@@ -154,3 +123,40 @@ async function FCollabPlugin(VApp: FastifyInstance, VOptions: ICollabOptions) {
 }
 
 export const FRegisterCollab = fp(FCollabPlugin, { name: 'collab' })
+
+function FOpenConnection(
+  VApp: FastifyInstance,
+  VRooms: CRoomRegistry,
+  VHeartbeat: ReturnType<typeof FStartHeartbeat>,
+  VSocket: WebSocket,
+  VIdentity: ICollabIdentity,
+): void {
+  const { documentId: VDocumentId, ...VPerson } = VIdentity
+  const VConnection: ICollabConnection = {
+    ...VPerson,
+    connectionId: randomUUID(),
+    socket: VSocket,
+  }
+  const VLogFields = {
+    connectionId: VConnection.connectionId,
+    documentId: VDocumentId,
+    userId: VConnection.userId,
+    role: VConnection.role,
+  }
+
+  // There is no `message` listener on purpose: `ws` reads and discards what arrives.
+  VSocket.on('error', (VError) => {
+    VApp.log.warn({ ...VLogFields, err: VError }, 'collab connection error')
+  })
+  VSocket.on('close', (VCode) => {
+    VRooms.MLeave(VDocumentId, VConnection)
+    FAdjustCollabConnections(-1)
+    VApp.log.info({ ...VLogFields, closeCode: VCode }, 'collab connection closed')
+  })
+  VHeartbeat.watch(VSocket)
+
+  FAdjustCollabConnections(1)
+  VApp.log.info(VLogFields, 'collab connection opened')
+  FSendMessage(VConnection, { type: 'role', role: VConnection.role })
+  VRooms.MJoin(VDocumentId, VConnection)
+}
