@@ -17,6 +17,7 @@ export const VSilenceTimeoutMs = 60_000
 interface ICollabSocketOptions {
   documentId: string
   linkToken?: string
+  onBinary?: (VFrame: Uint8Array) => void
   onStatus: (VStatus: TCollabStatus) => void
   onRevoked?: () => void
   onRole?: (VRole: TDocumentRole) => void
@@ -53,6 +54,7 @@ export class CCollabSocket {
   private VStatus: TCollabStatus = 'connecting'
   /** The current attempt or connection; `null` while waiting for the next one. */
   private VSocket: WebSocket | null = null
+  private VOffline = false
   private VFailures = 0
   private VRetryTimer: ReturnType<typeof setTimeout> | undefined
   private VSilenceTimer: ReturnType<typeof setTimeout> | undefined
@@ -63,7 +65,27 @@ export class CCollabSocket {
 
   MOpen(): void {
     this.VOptions.onStatus(this.VStatus)
-    window.addEventListener('online', () => this.MRetryNow(), { signal: this.VListeners.signal })
+    const VOptions = { signal: this.VListeners.signal }
+    // Browsers may keep an unusable socket open until the next heartbeat.
+    window.addEventListener(
+      'offline',
+      () => {
+        this.VOffline = true
+        clearTimeout(this.VRetryTimer)
+        this.MDropSocket()
+        this.MSetStatus('reconnecting')
+      },
+      VOptions,
+    )
+    window.addEventListener(
+      'online',
+      () => {
+        this.VOffline = false
+        this.MRetryNow()
+      },
+      VOptions,
+    )
+    this.VOffline = !navigator.onLine
     // On the next tick, so the mount that StrictMode undoes right away opens no connection.
     this.VRetryTimer = setTimeout(() => this.MConnect(), 0)
   }
@@ -76,10 +98,26 @@ export class CCollabSocket {
     this.MSetStatus('closed')
   }
 
+  MReconnect() {
+    if (this.VStatus === 'closed') return
+    this.MDropSocket()
+    this.MSetStatus('reconnecting')
+    this.MConnect()
+  }
+
+  MSend(VFrame: Uint8Array) {
+    if (this.VStatus === 'connected') this.VSocket?.send(new Uint8Array(VFrame))
+  }
+
   private MConnect(): void {
     clearTimeout(this.VRetryTimer)
+    if (this.VOffline) {
+      this.MSetStatus('reconnecting')
+      return
+    }
     const VSocket = new WebSocket(FCollabUrl(this.VOptions.documentId, this.VOptions.linkToken))
     this.VSocket = VSocket
+    VSocket.binaryType = 'arraybuffer'
     this.MWatchSilence()
 
     // A dropped socket may still fire events: only the current one counts.
@@ -107,6 +145,10 @@ export class CCollabSocket {
   }
 
   private MReceive(VData: unknown): void {
+    if (VData instanceof ArrayBuffer) {
+      this.VOptions.onBinary?.(new Uint8Array(VData))
+      return
+    }
     const VMessage = VCollabServerMessageSchema.safeParse(FParseJson(VData))
     if (VMessage.success && VMessage.data.type === 'role')
       this.VOptions.onRole?.(VMessage.data.role)

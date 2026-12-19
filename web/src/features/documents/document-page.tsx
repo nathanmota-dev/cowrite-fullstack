@@ -49,7 +49,7 @@ export function DocumentPage({ documentId, userId, linkToken, guest }: IDocument
 
   // A refetch that fails for another reason, such as the API restarting, keeps the document on
   // screen: an error in its place would take the editor away with what was not saved yet.
-  const { users, revoked, maySave } = FUseCollab({
+  const { users, revoked, sync } = FUseCollab({
     documentId,
     linkToken,
     enabled: !!query.data && !FIsAccessError(query.error),
@@ -116,12 +116,7 @@ export function DocumentPage({ documentId, userId, linkToken, guest }: IDocument
               )}
               <RoleBadge role={document.role} />
             </div>
-            <DocumentEditor
-              maySave={maySave}
-              documentId={documentId}
-              linkToken={linkToken}
-              editable={FHasMinRole(document.role, 'editor')}
-            />
+            <DocumentEditor {...sync} editable={FHasMinRole(document.role, 'editor')} />
           </>
         )}
       </main>

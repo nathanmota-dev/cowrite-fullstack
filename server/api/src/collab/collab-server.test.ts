@@ -1,15 +1,25 @@
 import { once } from 'node:events'
 import { connect, createServer, type Socket } from 'node:net'
 import type { TCreatedShareLinkResponse, TDocumentResponse, TShareRole } from '@cowrite/contracts'
+import { yDocToProsemirrorJSON } from '@tiptap/y-tiptap'
 import { eq } from 'drizzle-orm'
 import { Redis } from 'ioredis'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as Y from 'yjs'
 import { FBuildApp } from '../app'
 import { VAuth } from '../auth/auth'
 import { VEnv } from '../config/env'
 import { VDb } from '../db'
-import { VSession, VShareLinks, VUser } from '../db/schema'
+import {
+  VDocUpdates,
+  VDocumentContents,
+  VDocuments,
+  VSession,
+  VShareLinks,
+  VUser,
+} from '../db/schema'
 import * as VAccess from '../documents/document-access'
+import { FMigrateContents } from '../scripts/migrate-document-contents'
 import { FCreateGuest, FCreateSignedInUser, FPostJson, VWebOrigin } from '../test/auth-helpers'
 import {
   FConnect,
@@ -21,6 +31,8 @@ import {
 } from '../test/collab-helpers'
 import { FResetDatabase } from '../test/database'
 import { VCollabMaxPayloadBytes } from './collab-server'
+import { CUpdateBuffer, FLoadDocument } from './persistence'
+import { FUpdate } from './protocol'
 import { CRoomRegistry } from './room-registry'
 
 vi.mock('../lib/email/send-email', () => ({ FSendEmail: vi.fn(async () => {}) }))
@@ -33,7 +45,7 @@ interface IPersonSession {
 }
 
 describe('collab server', () => {
-  const VRooms = new CRoomRegistry()
+  const VRooms = new CRoomRegistry(100)
   const VApp = FBuildApp({ logger: false }, { rooms: VRooms })
   let VBaseUrl: string
   let VAna: IPersonSession
@@ -85,7 +97,7 @@ describe('collab server', () => {
   }
 
   describe('distributed rooms', () => {
-    const VOther = FBuildApp({ logger: false })
+    const VOther = FBuildApp({ logger: false }, { rooms: new CRoomRegistry(150) })
     const VRedis = new Redis(VEnv.REDIS_URL, { lazyConnect: true })
     let VOtherUrl: string
     beforeAll(async () => {
@@ -107,6 +119,53 @@ describe('collab server', () => {
       })
       expect(VResult.statusCode).toBeLessThan(300)
     }
+
+    it('syncs the unflushed prefix and subsequent edits without logging replicas', async () => {
+      await FInviteBia('editor')
+      const VA = await FOpen(VDocumentUrl, { cookie: VAna.cookie })
+      await VA.synced
+      VA.doc.getText().insert(0, 'one')
+      VA.socket.ping()
+      await once(VA.socket, 'pong')
+      expect(await VDb.select().from(VDocUpdates)).toHaveLength(0)
+      const VB = await FRemote(VBia.cookie)
+      await vi.waitFor(() => expect(VB.doc.getText().toString()).toBe('one'))
+      VB.doc.getText().insert(3, ' two')
+      await vi.waitFor(() => expect(VA.doc.getText().toString()).toBe('one two'))
+      await vi.waitFor(async () => expect(await VDb.select().from(VDocUpdates)).toHaveLength(2), {
+        timeout: 2000,
+      })
+      expect((await FLoadDocument(VDocument.id)).getText().toString()).toBe('one two')
+    })
+
+    it('recovers an edit held only by the surviving replica when the sender disappears', async () => {
+      const VB = await FRemote(VAna.cookie)
+      await VB.synced
+      const VLost = new Y.Doc()
+      VLost.getText().insert(0, 'unflushed')
+      // The failed peer published this frame but never committed its batch.
+      const VFrame = FUpdate(Y.encodeStateAsUpdate(VLost))
+      await VRedis.publish(
+        `doc:${VDocument.id}:sync`,
+        JSON.stringify({
+          type: 'sync',
+          instanceId: VMissingId,
+          frame: Buffer.from(VFrame).toString('base64'),
+        }),
+      )
+      await vi.waitFor(() => expect(VB.doc.getText().toString()).toBe('unflushed'))
+      const VRejoined = await FOpen(`${VOtherUrl}/collab/${VDocument.id}`, {
+        cookie: VAna.cookie,
+        doc: VLost,
+      })
+      await VRejoined.synced
+      expect(await VDb.select().from(VDocUpdates)).toHaveLength(0)
+      VB.socket.close()
+      VRejoined.socket.close()
+      await vi.waitFor(async () =>
+        expect((await FLoadDocument(VDocument.id)).getText().toString()).toBe('unflushed'),
+      )
+    })
     it('discovers existing peers, merges tabs and removes departing peers', async () => {
       await FInviteBia('viewer')
       const VA = await FOpen(VDocumentUrl, { cookie: VAna.cookie })
@@ -240,7 +299,12 @@ describe('collab server', () => {
           ).statusCode,
         ).toBeLessThan(300)
         const VB = await FRemote(VBia.cookie)
+        await Promise.all([VA.synced, VB.synced])
+        VA.doc.getText().insert(0, 'offline')
         VOffline = false
+        await vi.waitFor(() => expect(VB.doc.getText().toString()).toBe('offline'), {
+          timeout: 3000,
+        })
         await FWaitForPresence(VA, [VAna.userId, VBia.userId])
         await FWaitForPresence(VB, [VBia.userId, VAna.userId])
       } finally {
@@ -425,7 +489,7 @@ describe('collab server', () => {
   })
 
   describe('client messages', () => {
-    it('ignores text, invalid JSON and binary', async () => {
+    it('ignores text and invalid JSON', async () => {
       await FInviteBia('viewer')
       const VAnaClient = await FOpen(VDocumentUrl, { cookie: VAna.cookie })
       const VBiaClient = await FOpen(VDocumentUrl, { cookie: VBia.cookie })
@@ -434,7 +498,7 @@ describe('collab server', () => {
 
       VBiaClient.socket.send(JSON.stringify({ type: 'presence', users: [], name: 'Mallory' }))
       VBiaClient.socket.send('{not json')
-      VBiaClient.socket.send(Buffer.from([0, 1, 2, 255]))
+
       // The server answers the ping only after it reads the messages sent before it.
       VBiaClient.socket.ping()
       await once(VBiaClient.socket, 'pong')
@@ -454,18 +518,118 @@ describe('collab server', () => {
     })
   })
 
-  it('leaves saving by REST as it was while the socket is open', async () => {
-    await FOpen(VDocumentUrl, { cookie: VAna.cookie })
-    const VContent = { type: 'doc', content: [{ type: 'paragraph' }] }
+  it('closes only the malformed sender', async () => {
+    const VA = await FOpen(VDocumentUrl, { cookie: VAna.cookie })
+    const VB = await FOpen(VDocumentUrl, { cookie: VAna.cookie })
+    VA.socket.send(FUpdate(new Uint8Array([255])))
+    expect(await VA.closed).toBe(1007)
+    await VB.synced
+    expect(VB.socket.readyState).toBe(1)
+  })
 
-    const VSaved = await VApp.inject({
-      method: 'PUT',
-      url: `/documents/${VDocument.id}/content`,
-      payload: { content: VContent },
-      headers: { cookie: VAna.cookie },
-    })
+  it('merges simultaneous edits and syncs late readers', async () => {
+    await FInviteBia('editor')
+    const VA = await FOpen(VDocumentUrl, { cookie: VAna.cookie })
+    const VB = await FOpen(VDocumentUrl, { cookie: VBia.cookie })
+    await Promise.all([VA.synced, VB.synced])
+    VA.doc.getText().insert(0, 'a')
+    VB.doc.getText().insert(0, 'b')
+    await vi.waitFor(() => expect(VA.doc.getText().length).toBe(2))
+    const VC = await FOpen(VDocumentUrl, { cookie: VAna.cookie })
+    await VC.synced
+    for (const VPeer of [VB, VC])
+      expect(VPeer.doc.getText().toString()).toBe(VA.doc.getText().toString())
+  })
 
-    expect(VSaved.json().content).toEqual(VContent)
+  it.each(['viewer', 'commenter'] as const)(
+    'rejects %s updates after a downgrade',
+    async (VRole) => {
+      await FInviteBia('editor')
+      const VA = await FOpen(VDocumentUrl, { cookie: VAna.cookie })
+      const VB = await FOpen(VDocumentUrl, { cookie: VBia.cookie })
+      await VB.synced
+      await FInviteBia(VRole)
+      await vi.waitFor(() => expect(VB.messages).toContainEqual({ type: 'role', role: VRole }))
+      VB.doc.getText().insert(0, 'bad')
+      VB.doc.getText().insert(0, 'again')
+      VB.socket.ping()
+      await once(VB.socket, 'pong')
+      expect(VB.messages.filter((VMsg) => VMsg.type === 'permission-denied')).toEqual([
+        { type: 'permission-denied', reason: 'read-only' },
+      ])
+      VB.socket.close()
+      await VB.closed
+      expect(VA.doc.getText().length).toBe(0)
+      expect(await VDb.select().from(VDocUpdates)).toHaveLength(0)
+    },
+  )
+
+  it('accepts edits from anonymous editors', async () => {
+    const VGuest = await FCreateGuest(VApp)
+    const VLink = (
+      await FPostJson(
+        VApp,
+        `/documents/${VDocument.id}/share-links`,
+        { role: 'editor' },
+        VAna.cookie,
+      )
+    ).json<TCreatedShareLinkResponse>()
+    const VA = await FOpen(VDocumentUrl, { cookie: VAna.cookie })
+    const VB = await FOpen(VDocumentUrl, { cookie: VGuest.cookie, linkToken: VLink.token })
+    await VB.synced
+    VB.doc.getText().insert(0, 'guest')
+    await vi.waitFor(() => expect(VA.doc.getText().toString()).toBe('guest'))
+  })
+
+  it('flushes at 50, retries failed batches and discards deleted documents', async () => {
+    const VBuffer = new CUpdateBuffer(VDocument.id, VApp.log)
+    const VDoc = new Y.Doc()
+    VDoc.on('update', (VBytes: Uint8Array) => VBuffer.MAdd(VBytes))
+    const VWrite = vi.spyOn(VDb, 'transaction')
+    for (let VI = 0; VI < 50; VI++) VDoc.getText().insert(0, 'x')
+    expect(VWrite).toHaveBeenCalledTimes(1)
+    await VBuffer.MFlush()
+    VWrite.mockRejectedValueOnce(new Error('offline'))
+    VDoc.getText().insert(0, 'y')
+    expect(await VBuffer.MFlush()).toBe(false)
+    expect(await VBuffer.MFlush()).toBe(true)
+    expect((await FLoadDocument(VDocument.id)).getText().length).toBe(51)
+    VDoc.getText().insert(0, 'z')
+    await VDb.delete(VDocuments).where(eq(VDocuments.id, VDocument.id))
+    expect(await VBuffer.MFlush()).toBe(true)
+    expect(await VDb.select().from(VDocUpdates)).toHaveLength(0)
+  })
+
+  it('converts rich content once and serves it over sync', async () => {
+    const VText = { type: 'text', text: 'hello' }
+    const VContent = {
+      type: 'doc',
+      content: [
+        { type: 'heading', attrs: { level: 2 }, content: [VText] },
+        {
+          type: 'bulletList',
+          content: [
+            {
+              type: 'listItem',
+              content: [
+                {
+                  type: 'paragraph',
+                  content: [{ ...VText, marks: [{ type: 'bold' }, { type: 'italic' }] }],
+                },
+              ],
+            },
+          ],
+        },
+        { type: 'codeBlock', attrs: { language: 'js' }, content: [VText] },
+      ],
+    }
+    await VDb.insert(VDocumentContents).values({ documentId: VDocument.id, content: VContent })
+    expect(await FMigrateContents(true)).toEqual({ converted: 1, skipped: 0, failed: 0 })
+    expect(await FMigrateContents(false)).toEqual({ converted: 1, skipped: 0, failed: 0 })
+    expect(await FMigrateContents(false)).toEqual({ converted: 0, skipped: 1, failed: 0 })
+    const VA = await FOpen(VDocumentUrl, { cookie: VAna.cookie })
+    await VA.synced
+    expect(yDocToProsemirrorJSON(VA.doc, 'default')).toMatchObject(VContent)
   })
 })
 
@@ -508,7 +672,15 @@ describe('collab server lifecycle', () => {
       await FConnect(VTest.url, { cookie: VTest.bia.cookie }),
     ]
 
+    const VA = VClients[0]
+    if (!VA) throw new Error()
+    await VA.synced
+    VA.doc.getText().insert(0, 'shutdown')
+    await vi.waitFor(() => expect(VClients[1]?.doc.getText().length).toBe(8))
     await VTest.app.close()
+    expect((await FLoadDocument(VTest.url.split('/').at(-1) ?? '')).getText().toString()).toBe(
+      'shutdown',
+    )
 
     expect(await Promise.all(VClients.map((VClient) => VClient.closed))).toEqual([1001, 1001])
   })

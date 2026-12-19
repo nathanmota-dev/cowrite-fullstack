@@ -1,10 +1,8 @@
 import {
   FPaginatedResponseSchema,
   type TCreateDocumentRequest,
-  type TDocumentContent,
   type TListDocumentsQuery,
   type TUpdateDocumentRequest,
-  VDocumentContentResponseSchema,
   VDocumentResponseSchema,
 } from '@cowrite/contracts'
 import { z } from 'zod'
@@ -13,12 +11,12 @@ import { FApiRequest } from '@/lib/api-client'
 const VDocumentsPageSchema = FPaginatedResponseSchema(VDocumentResponseSchema)
 
 /**
- * Path of a document (or of one of its sub-resources, such as `/content`), with the share link
+ * Path of a document, with the share link
  * token when the person entered by one.
  */
-function FDocumentPath(VDocumentId: string, VLinkToken?: string, VSubPath = ''): string {
+function FDocumentPath(VDocumentId: string, VLinkToken?: string): string {
   const VQuery = VLinkToken ? `?link=${encodeURIComponent(VLinkToken)}` : ''
-  return `/documents/${VDocumentId}${VSubPath}${VQuery}`
+  return `/documents/${VDocumentId}${VQuery}`
 }
 
 export function FListDocuments({
@@ -57,22 +55,4 @@ export function FRenameDocument(
 
 export function FDeleteDocument(VDocumentId: string) {
   return FApiRequest(`/documents/${VDocumentId}`, { method: 'DELETE', schema: z.null() })
-}
-
-export function FGetDocumentContent(VDocumentId: string, VLinkToken?: string) {
-  return FApiRequest(FDocumentPath(VDocumentId, VLinkToken, '/content'), {
-    schema: VDocumentContentResponseSchema,
-  })
-}
-
-export function FSaveDocumentContent(
-  VDocumentId: string,
-  VContent: TDocumentContent,
-  VLinkToken?: string,
-) {
-  return FApiRequest(FDocumentPath(VDocumentId, VLinkToken, '/content'), {
-    method: 'PUT',
-    body: { content: VContent },
-    schema: VDocumentContentResponseSchema,
-  })
 }

@@ -114,8 +114,8 @@ Rotas em `/documents` (tag `Documents` no Scalar), todas com sessão (criar e li
 
 - **`/home`:** abas "Meus documentos" e "Compartilhados comigo" (na URL, `?scope=shared`), com título, quando foi editado, menu de ações, estado vazio e paginação. Nos meus: renomear em diálogo e apagar com confirmação. Nos compartilhados: o dono, o meu papel, renomear (`editor`) e "Sair do documento" com confirmação. "Novo documento" cria um documento vazio e abre.
 - **`/docs/$documentId`:** título editável no lugar (salva ao sair do campo ou com Enter) para `editor` ou acima, "Compartilhar" e "Apagar" para o dono, o meu papel e o editor do conteúdo. O header mostra os avatares de quem está no documento. Sem acesso, mostra "Documento não encontrado". Uma recarga em segundo plano que falha por outro motivo (API fora do ar) mantém o documento na tela, para não tirar o editor com texto não salvo.
-- **Conteúdo (provisório, até a colaboração):** `GET /documents/:documentId/content` (mínimo `viewer`) e `PUT` (mínimo `editor`, corpo até 1 MiB) leem e substituem o conteúdo inteiro, o JSON do Tiptap, na tabela `document_contents`. Salvar também atualiza o `updatedAt` do documento. Quem salva por último ganha: não há edição simultânea nesta etapa.
-- **Editor:** Tiptap com os blocos da decisão #6 e os atalhos de Markdown do `StarterKit`. Para `editor` ou acima, uma barra fixa no topo (desfazer, refazer, negrito, itálico, código, H1 a H3, listas e bloco de código, cada botão com o atalho numa dica) mostra também o estado: "Alterações não salvas", "Salvando…", "Salvo" ou "Não foi possível salvar" com "Tentar de novo". O conteúdo é salvo sozinho 1,5 s depois da última alteração, ou na hora com Ctrl/⌘+S; uma gravação por vez, e fechar a aba com alteração pendente pede confirmação. Para `commenter` e `viewer` o conteúdo é só leitura, sem barra.
+- **Conteúdo:** o WebSocket substitui as rotas `GET` e `PUT /documents/:documentId/content`. O título permanece no `PATCH`. O editor aguarda o primeiro sync e oferece nova tentativa após 10 s.
+- **Editor:** Tiptap com os blocos da decisão #6 e os atalhos de Markdown do `StarterKit`. Para `editor` ou acima, uma barra fixa no topo (desfazer, refazer, negrito, itálico, código, H1 a H3, listas e bloco de código, cada botão com o atalho numa dica) mostra “Conectado” ou “Reconectando…”. O histórico do Collaboration desfaz apenas edições locais. Leitores e comentaristas acompanham o texto sem barra. Ao perder a permissão de editar, o cliente recria o `Y.Doc` para descartar alterações recusadas.
 - O front chama as rotas da API com `FApiRequest` (`web/src/lib/api-client.ts`), que manda o cookie, valida a resposta com o schema do `contracts` e lança `CApiError` com o `code` do erro. Os dados passam pelo TanStack Query (`web/src/features/documents/document-queries.ts`).
 
 ### Compartilhamento
@@ -171,7 +171,7 @@ Vale o maior papel que se aplicar:
 
 ## Colaboração em tempo real
 
-**O que já existe (#3 e #9):** o WebSocket por documento, as salas em memória sincronizadas pelo Redis, as permissões ao vivo, quem está online, o heartbeat e a reconexão, descritos em "Conexão e presença". O texto continua por REST. As seções seguintes descrevem o desenho completo, que chega com Yjs (#10) e presença no editor (#11).
+As fases #3, #9 e #10 incluem salas distribuídas, avatares, permissões ao vivo e edição simultânea. Cursores e seleções ficam para #11.
 
 ### Conexão e presença
 
@@ -188,12 +188,12 @@ O servidor fica em `server/api/src/collab/`, no mesmo servidor HTTP da API, sobr
 | `400`, `405` | Handshake de WebSocket malformado (resposta da lib `ws`) |
 | `500`, `503` | Erro inesperado; instância encerrando |
 
-- **Mensagens:** frame de texto é JSON de controle, validado com `VCollabServerMessageSchema` (`contracts`); frame binário fica reservado para o Yjs. O servidor manda `{ type: 'presence', users: [{ userId, name, isAnonymous }] }`, sempre com a lista completa, e `{ type: 'heartbeat' }`. O cliente não manda nada: o que chegar é ignorado, e acima de 64 KiB a conexão fecha (`1009`).
+- **Mensagens:** JSON de controle validado por `VCollabServerMessageSchema` e binário com prefixo 0 para sync (1 reservado para awareness). Binário inválido fecha o remetente com 1007 e frames acima de 1 MiB com 1009. O servidor avisa uma vez por conexão com `permission-denied` e motivo `read-only` ao descartar escrita sem permissão.
 - **Presença:** nome e id vêm da sessão, nunca do cliente, e o email não é enviado. Todo papel aparece, inclusive convidado. Uma pessoa com várias abas aparece uma vez e só sai ao fechar a última. A lista reúne todas as instâncias.
 - **Heartbeat:** a cada 25 s, o servidor manda um `ping` do protocolo e a mensagem `heartbeat` (o JavaScript do navegador não enxerga o `ping`). Quem não respondeu ao `ping` anterior é desconectado.
 - **Reconexão:** o cliente espera 1 s, 2 s, 4 s… até 30 s, com metade da espera aleatória, e tenta na hora quando o navegador volta a ficar online. Sem nenhuma mensagem por 60 s, considera a conexão morta. O navegador esconde o motivo de uma recusa, então, quando uma tentativa falha sem abrir, o cliente consulta `GET /documents/:documentId`: sem acesso, para de tentar e a página mostra o estado de erro; qualquer outra falha, continua tentando.
 - **Encerramento:** no `preClose` do Fastify, a API fecha as conexões com `1001` e corta em 5 s quem não responder. No `onClose` seria tarde: ele só roda depois que o servidor HTTP fecha, e um socket aberto impede isso.
-- **Tela:** avatares no header do documento, a própria pessoa primeiro ("Você"), até 5 (2 em telas estreitas) e "+N", com o nome numa dica. Enquanto o socket está caído os avatares somem, porque a lista antiga poderia mostrar quem já saiu; a edição e o salvamento por REST continuam.
+- **Tela:** avatares no header do documento, a própria pessoa primeiro ("Você"), até 5 (2 em telas estreitas) e "+N", com o nome numa dica. Enquanto o socket está caído os avatares somem, porque a lista antiga poderia mostrar quem já saiu; a edição continua em memória até a reconexão.
 - **Permissões ao vivo:** ao entrar e ao mudar o papel, o cliente recebe `{ type: 'role', role }` e atualiza a edição. Cada aviso em `perm:<id>` faz a API consultar o papel efetivo de cada conexão, incluindo o link original. A cada 60 s a API revalida sessão e papel mesmo sem aviso. Se o banco falhar, tenta de novo no próximo ciclo. Sessão inválida ou perda de acesso fecha com `4403`, remove o editor e impede a reconexão.
 
 ### Desenho completo
@@ -204,7 +204,7 @@ Cada documento é uma sala no servidor de colaboração, que guarda um `Y.Doc` e
 
 1. O cliente abre `wss://api.nathanmota.dev/collab/:docId?link=<token opcional>` com o cookie de sessão.
 2. No upgrade, o servidor valida a origem e a sessão e resolve o papel. Sem papel, responde 403 e não abre o socket.
-3. Se a sala não existe nesta instância, carrega o documento (snapshot + updates posteriores) e assina o canal Redis do documento.
+3. A instância assina `doc:<id>:sync`, aplica todo o log em ordem de `seq`, processa as mensagens recebidas durante a leitura e publica seu state vector. As outras salas respondem com a diferença, inclusive edições ainda no buffer. Após reconectar ao Redis, repetem a troca nas duas direções.
 4. Sync step 1: o cliente manda seu state vector; o servidor responde com o que falta (sync step 2) e pede o que o cliente tem de novo.
 5. A partir daí, cada edição local vira um update binário de poucos bytes.
 
@@ -224,22 +224,22 @@ Como o CRDT é comutativo e idempotente, a ordem de chegada não importa e reenv
 
 ### Ciclo de vida da sala
 
-- Último cliente saiu: o servidor força a gravação do buffer, espera 30 s e descarrega o `Y.Doc` da memória.
+- Quando sai o último cliente, a API força a gravação e aguarda 30 s. Se ninguém voltar, concilia o log, cancela as assinaturas e descarrega a sala. Se falhar, mantém a sala e tenta de novo.
 - Heartbeat: ping do servidor a cada 25 s, para o Heroku e proxies não derrubarem conexões paradas e para detectar clientes mortos.
 
 ## Persistência e modelo de dados
 
-O documento fica em dois lugares: as edições recentes num log no Postgres, gravado em lote a cada 500 ms, e o arquivo compactado (snapshot) no Cloudflare R2. O Redis nunca guarda o documento: só repassa mensagens entre instâncias.
+Hoje o documento é o log de updates no Postgres. R2 e compactação são etapas futuras. Redis só repassa mensagens.
 
 ### Gravação
 
 - Cada instância junta os updates que recebeu dos próprios clientes num buffer por documento e grava em lote a cada 500 ms (ou 50 updates), já mesclados com `Y.mergeUpdates`.
 - Updates que chegam de outra instância pelo Redis não são gravados: quem recebeu do cliente é quem grava. Assim não há coordenação entre instâncias.
-- Se uma instância cair, perde no máximo os últimos 500 ms. O cliente ainda tem essas edições e, ao reconectar em outra instância, o sync step as reenvia. Só há perda real se a instância e o navegador caírem juntos nessa janela. Aceitável no MVP; documentar no README.
+- A cada 60 s, antes do descarregamento e no `preClose`, a API descarrega o buffer, reconstrói o log temporariamente e aplica a diferença da sala. Só grava se isso gerar um update. Assim uma réplica recupera edições já recebidas de outra instância que caiu antes de gravar. Se só o navegador tiver a edição, ele a reenvia na reconexão. A queda simultânea dos dois em menos de 500 ms pode perder o último lote.
 
 ### Leitura e compactação
 
-- Carregar = baixar do R2 o snapshot mais recente (chave em `doc_snapshots`) e aplicar os updates do Postgres com `seq` maior que o dele.
+- Hoje, a API reconstrói um `Y.Doc` aplicando todo o log. Com a compactação, partirá do último snapshot e aplicará somente updates posteriores.
 - Um job do BullMQ compacta quando há mais de 500 updates soltos ou a sala esvazia: aplica tudo, sobe o snapshot para o R2 em `docs/<id>/snapshots/<upto_seq>.bin`, registra a chave no Postgres e só então apaga os updates cobertos. Se o upload falhar, nada é apagado e o job tenta de novo.
 - O job usa lock por documento no Redis para não rodar duas vezes em paralelo.
 - Os lotes não vão direto para o R2 porque object storage não tem append: cada gravação seria um objeto novo, com dezenas de ms de latência e custo por operação. Um documento ativo com lotes de 500 ms faria cerca de 7.200 escritas por hora.
@@ -257,7 +257,7 @@ O documento fica em dois lugares: as edições recentes num log no Postgres, gra
 | `documents`            | id, owner\_id, title, created\_at, updated\_at                                  | Título fica fora do CRDT para listar sem carregar o doc |
 | `document_members`     | document\_id, user\_id, role, created\_at                                      | Permissão explícita                                     |
 | `share_links`          | id, document\_id, token\_hash, role, created\_by, expires\_at, revoked\_at, created\_at | Guarda só o hash do token                               |
-| `document_contents`    | document\_id, content (jsonb), updated\_at                                     | Provisória: o JSON do Tiptap, salvo por REST até a colaboração. Na etapa do tempo real vira `Y.Doc` com `prosemirrorJSONToYDoc` e sai |
+| `document_contents` | document_id, content, updated_at | Legado sem uso pela API. Remoção em PR separado após conversão e conferência. |
 | `doc_updates`          | document\_id, seq (bigserial), update (bytea), created\_at                     | Log que só recebe inserções                             |
 | `doc_snapshots`        | document\_id, upto\_seq, r2\_key, size\_bytes, is\_version, label, created\_at | Metadados; o conteúdo fica no R2                        |
 | `doc_chunks`           | document\_id, block\_id, content, embedding (vector), content\_hash            | Base da IA                                              |
@@ -269,9 +269,9 @@ O documento fica em dois lugares: as edições recentes num log no Postgres, gra
 
 ## Escala horizontal
 
-Qualquer instância pode atender qualquer documento. Cada API usa `REDIS_URL` (obrigatória), com conexões separadas de publicação e assinatura. Os canais atuais são `doc:<id>:presence` e `perm:<id>`. Os canais `doc:<id>:sync` e `doc:<id>:awareness` chegam com Yjs e cursores.
+Qualquer instância pode atender qualquer documento. Cada API usa `REDIS_URL` (obrigatória), com conexões separadas de publicação e assinatura. Os canais são `doc:<id>:presence`, `doc:<id>:sync` e `perm:<id>`. Awareness chega na #11.
 
-Cada instância ignora o próprio UUID. Ao abrir uma sala ou reconectar, assina, anuncia a lista local e solicita as demais. Repete o anúncio a cada mudança e a cada 25 s. A última saída anuncia lista vazia e cancela a assinatura. Listas remotas sem anúncio por 60 s expiram. Sem Redis, REST e salas locais continuam funcionando.
+Cada instância ignora o próprio UUID. Ao abrir uma sala ou reconectar, assina, anuncia a lista local e solicita as demais. Repete o anúncio a cada mudança e a cada 25 s. A última saída anuncia lista vazia. Listas remotas sem anúncio por 60 s expiram. Sem Redis, REST e salas locais continuam funcionando.
 
 - Uma instância assina o canal quando abre a sala e cancela quando a descarrega. O Redis só entrega mensagens a quem tem clientes naquele documento.
 - Cada mensagem publicada leva o id da instância de origem, para ela ignorar o próprio eco.
@@ -334,7 +334,7 @@ Cada fase tem uma issue no GitHub que serve de plano de implementação; cada um
 | WebSocket puro | `/collab/:documentId` com `ws`, salas em memória, quem está online, heartbeat e reconexão; o texto continua por REST | #3 | Concluída |
 | Quality gate e performance (CI) | Coverage (Vitest), Biome, duplicação, tamanho de arquivo e função e microbenchmarks por camada; baseline promovido na main e comentário único no PR | — | Concluída |
 | Redis | Pub/sub entre instâncias e permissões ao vivo (`perm:<docId>`) | #9 | Concluída |
-| Yjs | Edição simultânea e log de updates no Postgres; migra `document_contents` para Yjs | #10 | Depois da #9 |
+| Yjs | Edição simultânea e log de updates no Postgres; migra `document_contents` para Yjs | #10 | Concluída (conversão no Neon e remoção da tabela pendentes) |
 | Presença no editor | Cursores, seleções, estado da conexão e rate limit por conexão | #11 | Depois da #10 |
 | Snapshots e versões | R2, compactação (BullMQ/worker) e histórico de versões | — | Depois da colaboração |
 | IA | Indexação, `POST /ai/ask` com citações | — | Depois |

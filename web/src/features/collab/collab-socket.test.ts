@@ -123,6 +123,22 @@ describe('CCollabSocket', () => {
     expect(FOnStatus).toHaveBeenLastCalledWith('connected')
   })
 
+  it('drops a stale socket immediately while offline and reconnects once', async () => {
+    await FOpen()
+    const VFirst = VSockets.last()
+    VFirst.accept()
+    window.dispatchEvent(new Event('offline'))
+    expect(FOnStatus).toHaveBeenLastCalledWith('reconnecting')
+    expect(VFirst.close).toHaveBeenCalledOnce()
+    await vi.advanceTimersByTimeAsync(VSilenceTimeoutMs)
+    expect(VSockets.all).toHaveLength(1)
+    window.dispatchEvent(new Event('online'))
+    VSockets.last().accept()
+    VFirst.lose()
+    expect(VSockets.all).toHaveLength(2)
+    expect(FOnStatus).toHaveBeenLastCalledWith('connected')
+  })
+
   it('tries again right away when the browser is back online', async () => {
     await FOpen()
     VSockets.last().accept()

@@ -1,5 +1,4 @@
 import type {
-  TDocumentContent,
   TDocumentResponse,
   TListDocumentsQuery,
   TUpdateDocumentRequest,
@@ -9,10 +8,8 @@ import {
   FCreateDocument,
   FDeleteDocument,
   FGetDocument,
-  FGetDocumentContent,
   FListDocuments,
   FRenameDocument,
-  FSaveDocumentContent,
 } from './documents-api'
 
 export const VDocumentsPageSize = 20
@@ -30,9 +27,6 @@ export const VDocumentKeys = {
   /** The link is part of the key because it changes the role in the answer. */
   detail: (VDocumentId: string, VLinkToken?: string) =>
     [...VDocumentKeys.details(VDocumentId), VLinkToken ?? null] as const,
-  /** The content, apart from the details so a rename does not touch it. */
-  content: (VDocumentId: string, VLinkToken?: string) =>
-    [...VDocumentKeys.all, 'content', VDocumentId, VLinkToken ?? null] as const,
 }
 
 export function FUseDocuments({
@@ -91,43 +85,6 @@ export function FUseDeleteDocument() {
     mutationFn: (VDocumentId: string) => FDeleteDocument(VDocumentId),
     onSuccess: (_VResult, VDocumentId) => {
       VQueryClient.removeQueries({ queryKey: VDocumentKeys.details(VDocumentId) })
-      void VQueryClient.invalidateQueries({ queryKey: VDocumentKeys.lists() })
-    },
-  })
-}
-
-/**
- * Content of a document. Always fetched fresh when the editor opens (`gcTime: 0`) and never
- * refetched behind its back, since the editor only reads it once.
- */
-export function FUseDocumentContent({
-  documentId: VDocumentId,
-  linkToken: VLinkToken,
-}: {
-  documentId: string
-  linkToken?: string
-}) {
-  return useQuery({
-    queryKey: VDocumentKeys.content(VDocumentId, VLinkToken),
-    queryFn: () => FGetDocumentContent(VDocumentId, VLinkToken),
-    gcTime: 0,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-  })
-}
-
-export function FUseSaveDocumentContent({
-  documentId: VDocumentId,
-  linkToken: VLinkToken,
-}: {
-  documentId: string
-  linkToken?: string
-}) {
-  const VQueryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (VContent: TDocumentContent) =>
-      FSaveDocumentContent(VDocumentId, VContent, VLinkToken),
-    onSuccess: () => {
       void VQueryClient.invalidateQueries({ queryKey: VDocumentKeys.lists() })
     },
   })

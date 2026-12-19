@@ -7,13 +7,17 @@ function FCreateFakeSocket(VUrl: string) {
     addEventListener: VTarget.addEventListener.bind(VTarget),
     // As in a network that went away, closing fires no event.
     close: vi.fn(),
+    send: vi.fn<(VFrame: Uint8Array) => void>(),
     /** The server accepted the upgrade. */
     accept: () => VTarget.dispatchEvent(new Event('open')),
     /** A message arrived: a string goes as it is, anything else as JSON. */
     receive: (VData: unknown) =>
       VTarget.dispatchEvent(
         new MessageEvent('message', {
-          data: typeof VData === 'string' ? VData : JSON.stringify(VData),
+          data:
+            typeof VData === 'string' || VData instanceof ArrayBuffer
+              ? VData
+              : JSON.stringify(VData),
         }),
       ),
     /** The connection ended, or the attempt failed when it was never accepted. */

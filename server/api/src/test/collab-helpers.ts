@@ -7,9 +7,12 @@ import {
 import type { FastifyInstance } from 'fastify'
 import { expect, vi } from 'vitest'
 import { WebSocket } from 'ws'
+import * as Y from 'yjs'
+import { FReadSync, FStepOne, FUpdate } from '../collab/protocol'
 import { VWebOrigin } from './auth-helpers'
 
 interface IConnectOptions {
+  doc?: Y.Doc
   cookie?: string
   linkToken?: string
   /** `null` sends no `Origin` header. */
@@ -19,6 +22,8 @@ interface IConnectOptions {
 }
 
 export interface ICollabClient {
+  doc: Y.Doc
+  synced: Promise<void>
   socket: WebSocket
   messages: TCollabServerMessage[]
   /** The raw text frames, to look for what must not be there. */
@@ -52,16 +57,45 @@ export async function FConnect(
   const VSocket = FCreateSocket(VUrl, VOptions)
   const VFrames: string[] = []
   const VMessages: TCollabServerMessage[] = []
-  VSocket.on('message', (VData) => {
+  const VDoc = VOptions.doc ?? new Y.Doc()
+  let FReady: () => void
+  const VSync = new Promise<void>((VResolve) => {
+    FReady = VResolve
+  })
+  let VEditable = false
+  function FSend(VUpdate: Uint8Array, VOrigin: unknown) {
+    if (VOrigin !== VSocket && VSocket.readyState === WebSocket.OPEN) VSocket.send(FUpdate(VUpdate))
+  }
+  VDoc.on('update', FSend)
+  VSocket.once('close', () => VDoc.off('update', FSend))
+  VSocket.on('message', (VData, VBinary) => {
+    if (VBinary) {
+      if (!Buffer.isBuffer(VData)) throw new Error()
+      const VReply = FReadSync(VDoc, VData, VSocket, () => true)
+      if (VReply && VEditable && VOptions.doc) VSocket.send(VReply)
+      if (VData[1] === 1) FReady()
+      return
+    }
     VFrames.push(VData.toString())
-    VMessages.push(VCollabServerMessageSchema.parse(JSON.parse(VData.toString())))
+    const VMessage = VCollabServerMessageSchema.parse(JSON.parse(VData.toString()))
+    if (VMessage.type === 'role')
+      VEditable = VMessage.role === 'editor' || VMessage.role === 'owner'
+    VMessages.push(VMessage)
   })
   const VClosed = new Promise<number>((VResolve) => VSocket.on('close', VResolve))
   await new Promise<void>((VResolve, VReject) => {
     VSocket.once('open', VResolve)
     VSocket.once('error', VReject)
   })
-  return { socket: VSocket, messages: VMessages, frames: VFrames, closed: VClosed }
+  VSocket.send(FStepOne(VDoc))
+  return {
+    doc: VDoc,
+    synced: VSync,
+    socket: VSocket,
+    messages: VMessages,
+    frames: VFrames,
+    closed: VClosed,
+  }
 }
 
 /** HTTP status of an upgrade that must be refused. */
