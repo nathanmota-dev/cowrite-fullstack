@@ -1,6 +1,7 @@
 import { type TSignUpRequest, VSignUpRequestSchema } from '@cowrite/contracts'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Controller, useForm } from 'react-hook-form'
+import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
@@ -17,6 +18,7 @@ interface IRegisterFormProps {
 }
 
 export function RegisterForm({ onRegistered }: IRegisterFormProps) {
+  const { t } = useTranslation()
   const form = useForm<TSignUpRequest>({
     resolver: zodResolver(VSignUpRequestSchema),
     defaultValues: { name: '', email: '', password: '' },
@@ -43,13 +45,14 @@ export function RegisterForm({ onRegistered }: IRegisterFormProps) {
           render={({ field, fieldState }) => (
             <Field data-invalid={fieldState.invalid}>
               <FieldLabel htmlFor="register-name">
-                Nome <span className="font-normal text-muted-foreground">(opcional)</span>
+                {t('name')}{' '}
+                <span className="font-normal text-muted-foreground">{t('optional')}</span>
               </FieldLabel>
               <Input
                 {...field}
                 id="register-name"
                 autoComplete="name"
-                placeholder="Como o time vai te ver"
+                placeholder={t('how_your_team_will_see_you')}
                 aria-invalid={fieldState.invalid}
                 className="h-9"
               />
@@ -62,13 +65,13 @@ export function RegisterForm({ onRegistered }: IRegisterFormProps) {
           control={form.control}
           render={({ field, fieldState }) => (
             <Field data-invalid={fieldState.invalid}>
-              <FieldLabel htmlFor="register-email">Email</FieldLabel>
+              <FieldLabel htmlFor="register-email">{t('email')}</FieldLabel>
               <Input
                 {...field}
                 id="register-email"
                 type="email"
                 autoComplete="email"
-                placeholder="voce@empresa.com"
+                placeholder={t('youcompanycom')}
                 aria-invalid={fieldState.invalid}
                 className="h-9"
               />
@@ -81,7 +84,7 @@ export function RegisterForm({ onRegistered }: IRegisterFormProps) {
           control={form.control}
           render={({ field, fieldState }) => (
             <Field data-invalid={fieldState.invalid}>
-              <FieldLabel htmlFor="register-password">Senha</FieldLabel>
+              <FieldLabel htmlFor="register-password">{t('password')}</FieldLabel>
               <PasswordInput
                 {...field}
                 id="register-password"
@@ -92,14 +95,14 @@ export function RegisterForm({ onRegistered }: IRegisterFormProps) {
               {fieldState.error ? (
                 <FieldError errors={[fieldState.error]} />
               ) : (
-                <FieldDescription>Pelo menos 8 caracteres.</FieldDescription>
+                <FieldDescription>{t('at_least_8_characters')}</FieldDescription>
               )}
             </Field>
           )}
         />
         <Button type="submit" size="lg" className="w-full" disabled={form.formState.isSubmitting}>
           {form.formState.isSubmitting && <Spinner />}
-          Criar conta
+          {t('create_account')}
         </Button>
       </FieldGroup>
     </form>

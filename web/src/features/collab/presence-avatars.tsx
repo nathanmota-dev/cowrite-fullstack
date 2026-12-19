@@ -1,9 +1,11 @@
 import type { TPresenceUser } from '@cowrite/contracts'
 import { UserIcon } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { Avatar, AvatarFallback, AvatarGroup, AvatarGroupCount } from '@/components/ui/avatar'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { FPresenceColor } from '@/features/presence/presence-color'
 import { FInitials, FPresenceName } from '@/features/presence/presence-name'
+import { VI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
 
 const VMaxAvatars = 5
@@ -16,8 +18,6 @@ const VMaxAvatarsNarrow = 2
  */
 const VRing = 'ring-2 ring-background'
 
-const VListFormat = new Intl.ListFormat('pt-BR')
-
 interface IPresenceAvatarsProps {
   users: TPresenceUser[]
   currentUserId: string
@@ -25,6 +25,7 @@ interface IPresenceAvatarsProps {
 
 /** Who has the document open: the person first, then the others in order of arrival. */
 export function PresenceAvatars({ users, currentUserId }: IPresenceAvatarsProps) {
+  const { t } = useTranslation()
   if (users.length === 0) return null
 
   const people = [...users]
@@ -36,7 +37,9 @@ export function PresenceAvatars({ users, currentUserId }: IPresenceAvatarsProps)
       <AvatarGroup
         role="img"
         className="-space-x-1"
-        aria-label={`No documento: ${VListFormat.format(people.map((person) => person.label))}`}
+        aria-label={t('in_this_document', {
+          v1: new Intl.ListFormat(VI18n.language).format(people.map((person) => person.label)),
+        })}
       >
         {people.slice(0, VMaxAvatars).map((person, index) => (
           <Tooltip key={person.userId}>
@@ -76,7 +79,7 @@ function HiddenCount({ names, className }: { names: string[]; className: string 
           +{names.length}
         </AvatarGroupCount>
       </TooltipTrigger>
-      <TooltipContent>{VListFormat.format(names)}</TooltipContent>
+      <TooltipContent>{new Intl.ListFormat(VI18n.language).format(names)}</TooltipContent>
     </Tooltip>
   )
 }

@@ -1,4 +1,5 @@
 import { Link } from '@tanstack/react-router'
+import { useTranslation } from 'react-i18next'
 import { FPresenceColor } from '@/features/presence/presence-color'
 
 export interface IGuest {
@@ -8,6 +9,7 @@ export interface IGuest {
 
 /** Tells a visitor who entered by a share link which identity they have. */
 export function GuestBanner({ guest }: { guest: IGuest }) {
+  const { t } = useTranslation()
   return (
     <div
       role="note"
@@ -20,14 +22,14 @@ export function GuestBanner({ guest }: { guest: IGuest }) {
           style={{ backgroundColor: `var(--${FPresenceColor(guest.id)})` }}
         />
         <span>
-          Você está como <span className="font-medium text-foreground">{guest.name}</span>
+          {t('youre_joining_as')} <span className="font-medium text-foreground">{guest.name}</span>
         </span>
       </span>
       <Link
         to="/auth/register"
         className="font-medium text-brand underline-offset-4 outline-none hover:underline focus-visible:underline"
       >
-        Criar conta
+        {t('create_account')}
       </Link>
     </div>
   )

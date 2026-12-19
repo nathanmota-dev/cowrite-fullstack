@@ -5,14 +5,15 @@ import { EditorContent, useEditor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import { CircleAlertIcon, RotateCwIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { Awareness } from 'y-protocols/awareness'
 import type { Doc } from 'yjs'
-
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { FCaretRenderer } from '@/features/collab/collab-carets'
 import type { TDocumentSaveState } from '@/features/collab/use-collab'
+import { VI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
 import { EditorToolbar } from './editor-toolbar'
 
@@ -48,6 +49,7 @@ export function DocumentEditor({
   editable,
   saveState,
 }: IDocumentEditorProps) {
+  const { t } = useTranslation()
   if (doc && awareness)
     return (
       <LoadedEditor
@@ -65,12 +67,12 @@ export function DocumentEditor({
   return (
     <Alert variant="destructive">
       <CircleAlertIcon />
-      <AlertTitle>Não foi possível carregar o conteúdo</AlertTitle>
+      <AlertTitle>{t('could_not_load_the_content')}</AlertTitle>
       <AlertDescription className="grid justify-items-start gap-3">
-        <p>Verifique a conexão e tente novamente.</p>
+        <p>{t('check_your_connection_and_try_again')}</p>
         <Button variant="outline" size="sm" onClick={retry}>
           <RotateCwIcon data-icon="inline-start" />
-          Tentar de novo
+          {t('try_again')}
         </Button>
       </AlertDescription>
     </Alert>
@@ -79,15 +81,16 @@ export function DocumentEditor({
 
 export function DocumentEditorSkeleton({
   editable = false,
-  label = 'Carregando conteúdo',
+  label,
 }: {
   editable?: boolean
   label?: string
 }) {
+  const { t } = useTranslation()
   return (
     <div
       role="status"
-      aria-label={label}
+      aria-label={label ?? t('loading_content')}
       className="grid gap-2 motion-reduce:[&_[data-slot=skeleton]]:animate-none"
     >
       {editable && (
@@ -99,7 +102,7 @@ export function DocumentEditorSkeleton({
         </div>
       )}
       <div className="min-h-80 rounded-lg border px-3 py-4 sm:px-4">
-        <p className="text-sm text-muted-foreground">Carregando…</p>
+        <p className="text-sm text-muted-foreground">{t('loading_2')}</p>
         <div className="mt-5 grid gap-3" aria-hidden="true">
           <Skeleton className="mb-1 h-6 w-2/5" />
           <Skeleton className="h-4 w-full" />
@@ -124,8 +127,10 @@ function LoadedEditor({
   editable: boolean
   saveState: TDocumentSaveState
 }) {
+  const { t } = useTranslation()
   const [carets] = useState(() => FCaretRenderer(awareness))
   useEffect(() => carets.watch(), [carets])
+  const contentLabel = t('document_content')
   const editor = useEditor({
     extensions: [
       ...VExtensions,
@@ -137,7 +142,7 @@ function LoadedEditor({
         render: carets.render,
         selectionRender: carets.selectionRender,
       }),
-      ...(editable ? [Placeholder.configure({ placeholder: 'Comece a escrever…' })] : []),
+      ...(editable ? [Placeholder.configure({ placeholder: () => VI18n.t('start_writing') })] : []),
     ],
     editable,
     immediatelyRender: true,
@@ -149,12 +154,24 @@ function LoadedEditor({
             ? 'rounded-lg border px-3 py-4 focus:border-ring focus:ring-3 focus:ring-ring/50 sm:px-4'
             : 'px-1 py-4',
         ),
-        'aria-label': 'Conteúdo do documento',
+        'aria-label': contentLabel,
         // Without focus, a read-only editor would not share where the person is reading.
         ...(editable ? {} : { tabindex: '0', 'aria-readonly': 'true' }),
       },
     },
   })
+  useEffect(() => {
+    if (!editor) return
+    const VProps = editor.options.editorProps
+    // Refresh the editor view so it also recalculates the placeholder decoration.
+    editor.setOptions({
+      editorProps: {
+        ...VProps,
+        attributes: { ...VProps.attributes, 'aria-label': contentLabel },
+      },
+    })
+  }, [editor, contentLabel])
+
   return (
     <div className="flex flex-col gap-2">
       {editable && <EditorToolbar editor={editor} saveState={saveState} />}

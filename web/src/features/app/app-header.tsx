@@ -2,6 +2,8 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { LogOutIcon, UsersIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import { LanguageToggle } from '@/components/language-toggle'
 import { Logo } from '@/components/logo'
 import { Button } from '@/components/ui/button'
 import { VAuthClient } from '@/lib/auth-client'
@@ -20,6 +22,7 @@ export function AppHeader({
   isGuest?: boolean
   isAdmin?: boolean
 }) {
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
 
@@ -34,7 +37,7 @@ export function AppHeader({
     <header className="flex h-16 shrink-0 items-center justify-between gap-4 border-b px-4 sm:px-6">
       <Link
         to={isGuest ? '/' : '/home'}
-        aria-label={isGuest ? 'Cowrite' : 'Meus documentos'}
+        aria-label={isGuest ? 'Cowrite' : t('my_documents')}
         // Below 360 px only the mark fits next to the actions of a document.
         className="shrink-0 rounded-md max-[359px]:w-7 max-[359px]:overflow-hidden"
       >
@@ -45,19 +48,20 @@ export function AppHeader({
           <Button variant="ghost" asChild>
             <Link to="/admin/users">
               <UsersIcon data-icon="inline-start" />
-              <span className="max-sm:sr-only">Usuários</span>
+              <span className="max-sm:sr-only">{t('users')}</span>
             </Link>
           </Button>
         )}
+        <LanguageToggle />
         {children}
         {isGuest ? (
           <Button variant="ghost" asChild>
-            <Link to="/auth/login">Entrar</Link>
+            <Link to="/auth/login">{t('sign_in')}</Link>
           </Button>
         ) : (
           <Button variant="ghost" onClick={signOut}>
             <LogOutIcon data-icon="inline-start" />
-            <span className="max-sm:sr-only">Sair</span>
+            <span className="max-sm:sr-only">{t('sign_out')}</span>
           </Button>
         )}
       </div>

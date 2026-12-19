@@ -1,6 +1,7 @@
 import type { TUserSessionResponse } from '@cowrite/contracts'
 import { MonitorIcon } from 'lucide-react'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -13,6 +14,7 @@ import { FUserErrorMessage } from './users-error'
 
 /** Where the user is signed in, with the actions to sign them out. */
 export function UserSessionsSection({ userId, isSelf }: { userId: string; isSelf: boolean }) {
+  const { t } = useTranslation()
   const sessions = FUseUserSessions(userId)
   const revokeSessions = FUseRevokeUserSessions(userId)
   const [confirming, setConfirming] = useState<TUserSessionResponse | 'all' | null>(null)
@@ -23,7 +25,7 @@ export function UserSessionsSection({ userId, isSelf }: { userId: string; isSelf
     if (!confirming) return
     try {
       await revokeSessions.mutateAsync(confirming === 'all' ? undefined : confirming.id)
-      toast.success(confirming === 'all' ? 'Sessões encerradas.' : 'Sessão encerrada.')
+      toast.success(confirming === 'all' ? t('sessions_revoked') : t('session_revoked'))
     } catch (VError) {
       toast.error(FUserErrorMessage(VError))
     }
@@ -34,29 +36,29 @@ export function UserSessionsSection({ userId, isSelf }: { userId: string; isSelf
     <section aria-labelledby="user-sessions" className="grid gap-4">
       <div className="flex items-center justify-between gap-4">
         <h2 id="user-sessions" className="font-heading text-lg font-semibold">
-          Sessões ativas
+          {t('active_sessions')}
         </h2>
         {VCanRevokeAll && (
           <Button variant="outline" size="sm" onClick={() => setConfirming('all')}>
-            {isSelf ? 'Revogar as outras' : 'Revogar todas'}
+            {isSelf ? t('revoke_other_sessions') : t('revoke_all_sessions')}
           </Button>
         )}
       </div>
 
       {sessions.isPending ? (
-        <div role="status" aria-busy="true" aria-label="Carregando sessões">
+        <div role="status" aria-busy="true" aria-label={t('loading_sessions')}>
           <Skeleton className="h-16 w-full rounded-xl" />
         </div>
       ) : sessions.isError ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4 text-sm">
           <p>{FUserErrorMessage(sessions.error)}</p>
           <Button variant="outline" size="sm" onClick={() => sessions.refetch()}>
-            Tentar de novo
+            {t('try_again')}
           </Button>
         </div>
       ) : sessions.data.length === 0 ? (
         <p className="rounded-xl border p-4 text-sm text-muted-foreground">
-          Nenhuma sessão ativa no momento.
+          {t('no_active_sessions_right_now')}
         </p>
       ) : (
         <ul className="divide-y rounded-xl border">
@@ -70,21 +72,21 @@ export function UserSessionsSection({ userId, isSelf }: { userId: string; isSelf
                     {VDevice}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    {VSession.ipAddress && `IP ${VSession.ipAddress} · `}Entrou{' '}
-                    {FRelativeTime(VSession.createdAt)} · Renovada{' '}
+                    {VSession.ipAddress && `IP ${VSession.ipAddress} · `}
+                    {t('signed_in')} {FRelativeTime(VSession.createdAt)} {t('renewed')}{' '}
                     {FRelativeTime(VSession.updatedAt)}
                   </p>
                 </div>
                 {VSession.isCurrent ? (
-                  <Badge variant="secondary">Sessão atual</Badge>
+                  <Badge variant="secondary">{t('current_session')}</Badge>
                 ) : (
                   <Button
                     variant="ghost"
                     size="sm"
-                    aria-label={`Revogar a sessão ${VDevice}`}
+                    aria-label={t('revoke_session_on', { v1: VDevice })}
                     onClick={() => setConfirming(VSession)}
                   >
-                    Revogar
+                    {t('revoke')}
                   </Button>
                 )}
               </li>
@@ -97,17 +99,17 @@ export function UserSessionsSection({ userId, isSelf }: { userId: string; isSelf
         open={confirming !== null}
         title={
           confirming !== 'all'
-            ? 'Revogar esta sessão?'
+            ? t('revoke_this_session')
             : isSelf
-              ? 'Revogar as outras sessões?'
-              : 'Revogar todas as sessões?'
+              ? t('revoke_other_sessions_2')
+              : t('revoke_all_sessions_2')
         }
         description={
           isSelf
-            ? 'O acesso cai na hora. A sessão que você está usando agora continua.'
-            : 'O acesso cai na hora, mas a pessoa pode entrar de novo com a conta dela.'
+            ? t('access_ends_immediately_your_current_session')
+            : t('access_ends_immediately_and_this_person')
         }
-        confirmLabel="Revogar"
+        confirmLabel={t('revoke')}
         pending={revokeSessions.isPending}
         onConfirm={confirm}
         onClose={() => setConfirming(null)}

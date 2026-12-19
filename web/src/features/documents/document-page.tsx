@@ -2,6 +2,7 @@ import { FHasMinRole } from '@cowrite/contracts'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { ArrowLeftIcon, FileQuestionIcon, Trash2Icon, UserPlusIcon } from 'lucide-react'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import {
   Empty,
@@ -42,6 +43,7 @@ interface IDocumentPageProps {
  * The actions follow the person's role; the API enforces it.
  */
 export function DocumentPage({ documentId, userId, linkToken, guest }: IDocumentPageProps) {
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const query = FUseDocument({ documentId, linkToken })
   const [deleting, setDeleting] = useState(false)
@@ -73,18 +75,18 @@ export function DocumentPage({ documentId, userId, linkToken, guest }: IDocument
             <Button variant="ghost" size="sm" asChild>
               <Link to="/home">
                 <ArrowLeftIcon data-icon="inline-start" />
-                Meus documentos
+                {t('my_documents')}
               </Link>
             </Button>
             {VIsOwner && (
               <div className="ml-auto flex items-center gap-2">
                 <Button variant="ghost" onClick={() => setDeleting(true)}>
                   <Trash2Icon data-icon="inline-start" />
-                  <span className="max-sm:sr-only">Apagar</span>
+                  <span className="max-sm:sr-only">{t('delete_2')}</span>
                 </Button>
                 <Button onClick={() => setSharing(true)}>
                   <UserPlusIcon data-icon="inline-start" />
-                  <span className="max-sm:sr-only">Compartilhar</span>
+                  <span className="max-sm:sr-only">{t('share')}</span>
                 </Button>
               </div>
             )}
@@ -97,7 +99,7 @@ export function DocumentPage({ documentId, userId, linkToken, guest }: IDocument
               <Skeleton className="h-13 w-1/2 max-w-80 sm:h-14 motion-reduce:animate-none" />
               <Skeleton className="h-5 w-14 rounded-full motion-reduce:animate-none" />
             </div>
-            <DocumentEditorSkeleton label="Carregando documento" />
+            <DocumentEditorSkeleton label={t('loading_document')} />
           </div>
         ) : !document ? (
           <DocumentUnavailable
@@ -153,6 +155,7 @@ function DocumentUnavailable({
   guest,
   linkToken,
 }: Pick<IDocumentPageProps, 'guest' | 'linkToken'> & { error: unknown; revoked: boolean }) {
+  const { t } = useTranslation()
   const VIsMissing = error instanceof CApiError && error.VCode === 'DocumentNotFound'
 
   return (
@@ -163,15 +166,15 @@ function DocumentUnavailable({
         </EmptyMedia>
         <EmptyTitle>
           {revoked
-            ? 'Seu acesso a este documento foi removido'
+            ? t('your_access_to_this_document_was')
             : VIsMissing
-              ? 'Documento não encontrado'
-              : 'Não foi possível abrir o documento'}
+              ? t('document_not_found')
+              : t('could_not_open_the_document')}
         </EmptyTitle>
         {!revoked && (
           <EmptyDescription>
             {linkToken && VIsMissing
-              ? 'O link pode ter expirado ou sido revogado. Peça um novo para quem compartilhou.'
+              ? t('the_link_may_have_expired_or')
               : FDocumentErrorMessage(error)}
           </EmptyDescription>
         )}
@@ -179,9 +182,9 @@ function DocumentUnavailable({
       <EmptyContent>
         <Button variant="outline" asChild>
           {guest ? (
-            <Link to="/auth/login">Entrar com uma conta</Link>
+            <Link to="/auth/login">{t('sign_in_with_an_account')}</Link>
           ) : (
-            <Link to="/home">Voltar para meus documentos</Link>
+            <Link to="/home">{t('back_to_my_documents')}</Link>
           )}
         </Button>
       </EmptyContent>

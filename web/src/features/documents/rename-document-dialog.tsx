@@ -6,6 +6,7 @@ import {
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useEffect } from 'react'
 import { Controller, useForm } from 'react-hook-form'
+import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
@@ -29,6 +30,7 @@ interface IRenameDocumentDialogProps {
 }
 
 export function RenameDocumentDialog({ document, onClose }: IRenameDocumentDialogProps) {
+  const { t } = useTranslation()
   const renameDocument = FUseRenameDocument()
   const form = useForm<TUpdateDocumentRequest>({
     resolver: zodResolver(VUpdateDocumentRequestSchema),
@@ -54,20 +56,20 @@ export function RenameDocumentDialog({ document, onClose }: IRenameDocumentDialo
       <DialogContent>
         <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="grid gap-4">
           <DialogHeader>
-            <DialogTitle>Renomear documento</DialogTitle>
-            <DialogDescription>Deixe em branco para ficar sem título.</DialogDescription>
+            <DialogTitle>{t('rename_document')}</DialogTitle>
+            <DialogDescription>{t('leave_blank_to_keep_the_document')}</DialogDescription>
           </DialogHeader>
           <Controller
             name="title"
             control={form.control}
             render={({ field, fieldState }) => (
               <Field data-invalid={fieldState.invalid}>
-                <FieldLabel htmlFor="rename-document-title">Título</FieldLabel>
+                <FieldLabel htmlFor="rename-document-title">{t('title')}</FieldLabel>
                 <Input
                   {...field}
                   id="rename-document-title"
                   autoComplete="off"
-                  placeholder="Sem título"
+                  placeholder={t('untitled')}
                   aria-invalid={fieldState.invalid}
                   className="h-9"
                 />
@@ -77,11 +79,11 @@ export function RenameDocumentDialog({ document, onClose }: IRenameDocumentDialo
           />
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
-              Cancelar
+              {t('cancel')}
             </Button>
             <Button type="submit" disabled={form.formState.isSubmitting}>
               {form.formState.isSubmitting && <Spinner />}
-              Salvar
+              {t('save')}
             </Button>
           </DialogFooter>
         </form>

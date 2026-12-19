@@ -9,6 +9,7 @@ import { VDocumentKeys } from '@/features/documents/document-queries'
 import { FGetDocument } from '@/features/documents/documents-api'
 import { FIsAccessError } from '@/features/documents/documents-error'
 import { VRoleLabels } from '@/features/sharing/share-roles'
+import { FTranslate as t } from '@/i18n'
 import { FAwareness } from './awareness'
 import { CCollabSocket } from './collab-socket'
 import { CPendingEdits, FWarnBeforeUnload } from './pending-edits'
@@ -240,8 +241,8 @@ function FConnectCollab(VTarget: ICollabTarget, VReport: ICollabReport): () => v
 }
 
 function FWarnRateLimited() {
-  toast.warning('Sua conexão foi limitada por excesso de mensagens.', {
-    description: 'Reconectando em alguns segundos. Suas edições não se perdem.',
+  toast.warning(t('your_connection_was_rate_limited_for'), {
+    description: t('reconnecting_in_a_few_seconds_your'),
   })
 }
 
@@ -252,7 +253,7 @@ function FUpdateRole(VTarget: ICollabTarget, VRole: TDocumentRole) {
   if (!VCurrent || VCurrent.role === VRole) return
   void VTarget.queryClient.cancelQueries({ queryKey: VKey, exact: true })
   VTarget.queryClient.setQueryData(VKey, { ...VCurrent, role: VRole })
-  toast.success(`Seu papel mudou para ${VRoleLabels[VRole]}.`)
+  toast.success(t('your_role_changed_to', { v1: t(VRoleLabels[VRole]) }))
 }
 
 /**

@@ -6,6 +6,7 @@ import {
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useEffect, useRef } from 'react'
 import { Controller, useForm } from 'react-hook-form'
+import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { FieldError } from '@/components/ui/field'
 import type { TDocumentSaveState } from '@/features/collab/use-collab'
@@ -28,6 +29,7 @@ export function DocumentTitleInput({
   linkToken,
   onSaveStateChange,
 }: IDocumentTitleInputProps) {
+  const { t } = useTranslation()
   const renameDocument = FUseRenameDocument(linkToken)
   const pendingTitle = useRef<TUpdateDocumentRequest | null>(null)
   const form = useForm<TUpdateDocumentRequest>({
@@ -77,10 +79,10 @@ export function DocumentTitleInput({
                 field.onBlur()
                 void save()
               }}
-              aria-label="Título do documento"
+              aria-label={t('document_title')}
               aria-invalid={fieldState.invalid}
               autoComplete="off"
-              placeholder="Sem título"
+              placeholder={t('untitled')}
               className="w-full min-w-0 rounded-md border bg-transparent px-3 py-2 font-heading text-3xl font-semibold tracking-tight outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/40 sm:text-4xl"
             />
             <FieldError errors={[fieldState.error]} />

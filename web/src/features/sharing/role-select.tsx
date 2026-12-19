@@ -1,4 +1,5 @@
 import type { TShareRole } from '@cowrite/contracts'
+import { useTranslation } from 'react-i18next'
 import {
   Select,
   SelectContent,
@@ -19,6 +20,7 @@ interface IRoleSelectProps {
 }
 
 export function RoleSelect({ value, onChange, label, id, disabled, className }: IRoleSelectProps) {
+  const { t } = useTranslation()
   return (
     <Select
       value={value}
@@ -31,7 +33,7 @@ export function RoleSelect({ value, onChange, label, id, disabled, className }: 
       <SelectContent position="popper">
         {VShareRoles.map((VRole) => (
           <SelectItem key={VRole} value={VRole}>
-            {VRoleLabels[VRole]}
+            {t(VRoleLabels[VRole])}
           </SelectItem>
         ))}
       </SelectContent>

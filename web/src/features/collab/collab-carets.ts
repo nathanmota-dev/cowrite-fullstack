@@ -1,6 +1,7 @@
 import type { DecorationAttrs } from '@tiptap/pm/view'
 import type { Awareness } from 'y-protocols/awareness'
 import { FPresenceColor } from '@/features/presence/presence-color'
+import { FTranslate as t } from '@/i18n'
 
 /** How long a name stays over a cursor after it moves. The bar stays. */
 export const VCaretLabelMs = 3_000
@@ -22,7 +23,7 @@ interface ICaretUser {
 
 /** Name over someone's cursor: "Sem nome" when the account has none. */
 export function FCaretName(VUser: ICaretUser): string {
-  return (typeof VUser.name === 'string' && VUser.name.trim()) || 'Sem nome'
+  return (typeof VUser.name === 'string' && VUser.name.trim()) || t('unnamed')
 }
 
 /** The person's presence color, the same as the avatar's: from the id the server set. */

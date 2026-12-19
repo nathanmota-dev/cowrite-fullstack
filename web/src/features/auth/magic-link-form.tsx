@@ -1,6 +1,7 @@
 import { type TMagicLinkRequest, VMagicLinkRequestSchema } from '@cowrite/contracts'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Controller, useForm } from 'react-hook-form'
+import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { FieldGroup } from '@/components/ui/field'
@@ -16,6 +17,7 @@ interface IMagicLinkFormProps {
 }
 
 export function MagicLinkForm({ defaultEmail, onEmailChange, onSent }: IMagicLinkFormProps) {
+  const { t } = useTranslation()
   const form = useForm<TMagicLinkRequest>({
     resolver: zodResolver(VMagicLinkRequestSchema),
     defaultValues: { email: defaultEmail },
@@ -42,13 +44,13 @@ export function MagicLinkForm({ defaultEmail, onEmailChange, onSent }: IMagicLin
               field={field}
               fieldState={fieldState}
               onEmailChange={onEmailChange}
-              description="Enviamos um link de acesso. Se ainda não tiver conta, ela é criada na hora."
+              description={t('we_sent_a_signin_link_if')}
             />
           )}
         />
         <Button type="submit" size="lg" className="w-full" disabled={form.formState.isSubmitting}>
           {form.formState.isSubmitting && <Spinner />}
-          Enviar link de acesso
+          {t('send_signin_link')}
         </Button>
       </FieldGroup>
     </form>

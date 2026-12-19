@@ -1,14 +1,11 @@
 import { Link } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { LanguageToggle } from '@/components/language-toggle'
 import { Logo } from '@/components/logo'
 import { Button } from '@/components/ui/button'
 import { VAuthClient } from '@/lib/auth-client'
 import { cn } from '@/lib/utils'
-
-const VSections = [
-  { href: '#colaboracao', label: 'Colaboração' },
-  { href: '#ia', label: 'IA' },
-]
 
 /**
  * Landing page navbar, fixed over the page. Transparent at the top, so the hero background
@@ -16,6 +13,12 @@ const VSections = [
  * sign in and sign up, or a way into the app once there is a session.
  */
 export function LandingNavbar() {
+  const { t } = useTranslation()
+  const VSections = [
+    { href: '#colaboracao', label: t('collaboration') },
+    { href: '#ia', label: t('ai') },
+  ]
+
   const { data: session } = VAuthClient.useSession()
   const scrolled = useScrolled()
 
@@ -26,8 +29,8 @@ export function LandingNavbar() {
         scrolled ? 'border-border bg-background' : 'border-transparent bg-transparent',
       )}
     >
-      <nav className="mx-auto flex h-16 max-w-6xl items-center gap-8 px-6">
-        <Link to="/" aria-label="Cowrite, início">
+      <nav className="mx-auto flex h-16 max-w-6xl items-center gap-2 px-4 sm:gap-8 sm:px-6">
+        <Link to="/" aria-label={t('cowrite_home')}>
           <Logo />
         </Link>
         <ul className="hidden items-center gap-6 text-sm text-muted-foreground md:flex">
@@ -40,17 +43,18 @@ export function LandingNavbar() {
           ))}
         </ul>
         <div className="ml-auto flex items-center gap-2">
+          <LanguageToggle />
           {session ? (
             <Button asChild>
-              <Link to="/home">Ir para o app</Link>
+              <Link to="/home">{t('go_to_the_app')}</Link>
             </Button>
           ) : (
             <>
               <Button variant="ghost" asChild className="hidden sm:inline-flex">
-                <Link to="/auth/login">Entrar</Link>
+                <Link to="/auth/login">{t('sign_in')}</Link>
               </Button>
               <Button asChild>
-                <Link to="/auth/register">Criar conta</Link>
+                <Link to="/auth/register">{t('create_account')}</Link>
               </Button>
             </>
           )}

@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { ArrowRightIcon, HistoryIcon, WifiOffIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Highlight } from '@/components/highlight'
 import { LiveCursorsDemo } from '@/components/product-demos/live-cursors-demo'
 import { Button } from '@/components/ui/button'
@@ -12,26 +13,26 @@ import { Backdrop } from './backdrop'
  * demo.
  */
 export function Hero() {
+  const { t } = useTranslation()
   return (
     <section className="relative isolate overflow-hidden">
       <Backdrop />
       <div className="mx-auto flex max-w-6xl flex-col items-center px-6 pt-36 pb-24 text-center sm:pt-44">
         <h1 className="max-w-4xl font-heading text-5xl leading-[1.05] font-semibold tracking-tight text-balance sm:text-6xl lg:text-7xl">
-          Documentos que o time escreve <Highlight>junto</Highlight>
+          {t('documents_your_team_writes')} <Highlight>{t('together')}</Highlight>
         </h1>
         <p className="mt-7 max-w-2xl text-lg leading-relaxed text-muted-foreground">
-          Edite o mesmo documento ao mesmo tempo, veja quem está digitando e pergunte qualquer coisa
-          à IA, que responde citando o trecho de onde tirou.
+          {t('edit_the_same_document_at_the')}
         </p>
         <div className="mt-10 flex flex-wrap justify-center gap-3">
           <Button size="lg" asChild className="h-11 px-5 text-[15px]">
             <Link to="/auth/register">
-              Começar agora
+              {t('get_started')}
               <ArrowRightIcon data-icon="inline-end" />
             </Link>
           </Button>
           <Button size="lg" variant="outline" asChild className="h-11 px-5 text-[15px]">
-            <Link to="/auth/login">Já tenho conta</Link>
+            <Link to="/auth/login">{t('i_already_have_an_account')}</Link>
           </Button>
         </div>
 
@@ -43,14 +44,15 @@ export function Hero() {
             <span className="flex size-6 items-center justify-center rounded-full bg-presence-1 text-[10px] font-semibold text-white">
               A
             </span>
-            Ana entrou no documento
+            {t('ana_joined_the_document')}
           </FloatingBadge>
           <FloatingBadge className="top-1/3 right-[2%] xl:right-[10%]" delay="-2s">
             <HistoryIcon className="size-4 text-brand" />
-            Versão salva há 2 min
+            {t('version_saved_2_min_ago')}
           </FloatingBadge>
           <FloatingBadge className="bottom-4 left-[8%] xl:left-[16%]" delay="-4s">
-            <WifiOffIcon className="size-4 text-presence-2" />3 edições sincronizadas
+            <WifiOffIcon className="size-4 text-presence-2" />
+            {t('3_edits_synced')}
           </FloatingBadge>
         </div>
       </div>

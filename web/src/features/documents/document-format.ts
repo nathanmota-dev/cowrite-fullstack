@@ -1,9 +1,8 @@
+import { FTranslate as t, VI18n } from '@/i18n'
 /** Title to show: an empty title means the document is untitled. */
 export function FDocumentTitle(VTitle: string): string {
-  return VTitle.trim() || 'Sem título'
+  return VTitle.trim() || t('untitled')
 }
-
-const VRelativeTimeFormat = new Intl.RelativeTimeFormat('pt-BR', { numeric: 'auto' })
 
 const VUnits: [Intl.RelativeTimeFormatUnit, number][] = [
   ['year', 365 * 24 * 60 * 60],
@@ -19,8 +18,11 @@ export function FRelativeTime(VIsoDate: string, VNow: number = Date.now()): stri
   const VSeconds = Math.round((Date.parse(VIsoDate) - VNow) / 1000)
   for (const [VUnit, VUnitSeconds] of VUnits) {
     if (Math.abs(VSeconds) >= VUnitSeconds) {
-      return VRelativeTimeFormat.format(Math.trunc(VSeconds / VUnitSeconds), VUnit)
+      return new Intl.RelativeTimeFormat(VI18n.language, { numeric: 'auto' }).format(
+        Math.trunc(VSeconds / VUnitSeconds),
+        VUnit,
+      )
     }
   }
-  return 'agora'
+  return t('now')
 }

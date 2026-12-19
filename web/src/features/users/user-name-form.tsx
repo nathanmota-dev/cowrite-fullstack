@@ -2,6 +2,7 @@ import { type TUserDetailResponse, VUserNameSchema } from '@cowrite/contracts'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useEffect } from 'react'
 import { Controller, useForm } from 'react-hook-form'
+import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { z } from 'zod'
 import { Button } from '@/components/ui/button'
@@ -16,6 +17,7 @@ const VNameFormSchema = z.object({ name: VUserNameSchema })
 type TNameForm = z.infer<typeof VNameFormSchema>
 
 export function UserNameForm({ user }: { user: TUserDetailResponse }) {
+  const { t } = useTranslation()
   const updateUser = FUseUpdateUser(user.id)
   const form = useForm<TNameForm>({
     resolver: zodResolver(VNameFormSchema),
@@ -30,7 +32,7 @@ export function UserNameForm({ user }: { user: TUserDetailResponse }) {
     try {
       const VUpdated = await updateUser.mutateAsync(VValues)
       form.reset({ name: VUpdated.name })
-      toast.success('Nome salvo.')
+      toast.success(t('name_saved'))
     } catch (VError) {
       toast.error(FUserErrorMessage(VError))
     }
@@ -43,13 +45,13 @@ export function UserNameForm({ user }: { user: TUserDetailResponse }) {
         control={form.control}
         render={({ field, fieldState }) => (
           <Field data-invalid={fieldState.invalid}>
-            <FieldLabel htmlFor="user-name">Nome</FieldLabel>
+            <FieldLabel htmlFor="user-name">{t('name')}</FieldLabel>
             <div className="flex gap-2">
               <Input
                 {...field}
                 id="user-name"
                 autoComplete="off"
-                placeholder="Sem nome"
+                placeholder={t('unnamed')}
                 aria-invalid={fieldState.invalid}
                 className="h-9"
               />
@@ -59,7 +61,7 @@ export function UserNameForm({ user }: { user: TUserDetailResponse }) {
                 disabled={!form.formState.isDirty || form.formState.isSubmitting}
               >
                 {form.formState.isSubmitting && <Spinner />}
-                Salvar
+                {t('save')}
               </Button>
             </div>
             <FieldError errors={[fieldState.error]} />

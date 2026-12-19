@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { KeyRoundIcon, MailIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { z } from 'zod'
 import { Button } from '@/components/ui/button'
@@ -28,6 +29,7 @@ export const Route = createFileRoute('/auth/login')({
 type TLoginMode = 'password' | 'magic-link' | 'sent'
 
 function LoginPage() {
+  const { t } = useTranslation()
   const { error: linkError } = Route.useSearch()
   const navigate = useNavigate({ from: Route.fullPath })
   const [mode, setMode] = useState<TLoginMode>(linkError ? 'magic-link' : 'password')
@@ -45,13 +47,13 @@ function LoginPage() {
   if (mode === 'sent') {
     return (
       <CheckEmail
-        title="Confira seu email"
+        title={t('check_your_email')}
         onResend={() => FSendMagicLink(email)}
-        backLabel="Usar outro email"
+        backLabel={t('use_a_different_email')}
         onBack={() => setMode('magic-link')}
       >
-        Enviamos um link de acesso para <span className="font-medium text-foreground">{email}</span>
-        . Ele vale 5 minutos e funciona uma vez só.
+        {t('we_sent_a_signin_link_to')} <span className="font-medium text-foreground">{email}</span>
+        {t('it_expires_in_5_minutes_and')}
       </CheckEmail>
     )
   }
@@ -59,11 +61,11 @@ function LoginPage() {
   return (
     <>
       <AuthHeading
-        title="Entrar no Cowrite"
+        title={t('sign_in_to_cowrite')}
         description={
           mode === 'password'
-            ? 'Use seu email e senha para continuar.'
-            : 'Receba um link de acesso no seu email, sem senha.'
+            ? t('use_your_email_and_password_to')
+            : t('get_a_signin_link_by_email')
         }
       />
 
@@ -80,7 +82,7 @@ function LoginPage() {
         />
       )}
 
-      <FieldSeparator className="my-6">ou</FieldSeparator>
+      <FieldSeparator className="my-6">{t('or')}</FieldSeparator>
 
       {mode === 'password' ? (
         <Button
@@ -91,7 +93,7 @@ function LoginPage() {
           onClick={() => setMode('magic-link')}
         >
           <MailIcon data-icon="inline-start" />
-          Entrar com link por email
+          {t('sign_in_with_an_email_link')}
         </Button>
       ) : (
         <Button
@@ -102,11 +104,15 @@ function LoginPage() {
           onClick={() => setMode('password')}
         >
           <KeyRoundIcon data-icon="inline-start" />
-          Entrar com email e senha
+          {t('sign_in_with_email_and_password')}
         </Button>
       )}
 
-      <AuthSwitchLink question="Ainda não tem conta?" label="Criar conta" to="/auth/register" />
+      <AuthSwitchLink
+        question={t('dont_have_an_account')}
+        label={t('create_account')}
+        to="/auth/register"
+      />
     </>
   )
 }

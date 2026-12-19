@@ -1,19 +1,18 @@
 import type { TUserRole } from '@cowrite/contracts'
+import { FTranslate as t, VI18n } from '@/i18n'
 
 export const VUserRoleLabels: Record<TUserRole, string> = {
-  user: 'Usuário',
-  admin: 'Administrador',
+  user: 'user',
+  admin: 'administrator',
 }
 
 /** Name to show: an empty name means the person did not tell one. */
 export function FUserName(VName: string): string {
-  return VName.trim() || 'Sem nome'
+  return VName.trim() || t('unnamed')
 }
 
-const VDateFormat = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'medium' })
-
 export function FFormatDate(VIsoDate: string): string {
-  return VDateFormat.format(new Date(VIsoDate))
+  return new Intl.DateTimeFormat(VI18n.language, { dateStyle: 'medium' }).format(new Date(VIsoDate))
 }
 
 // The order matters: Edge and Opera also say "Chrome", and every one of them says "Safari".
@@ -42,6 +41,6 @@ export function FDeviceName(VUserAgent: string | null): string {
     VOptions.find(([VPattern]) => VPattern.test(VUserAgent ?? ''))?.[1]
   const VBrowser = FMatch(VBrowsers)
   const VSystem = FMatch(VSystems)
-  if (VBrowser && VSystem) return `${VBrowser} no ${VSystem}`
-  return VBrowser ?? VSystem ?? 'Dispositivo desconhecido'
+  if (VBrowser && VSystem) return t('on', { v1: VBrowser, v2: VSystem })
+  return VBrowser ?? VSystem ?? t('unknown_device')
 }

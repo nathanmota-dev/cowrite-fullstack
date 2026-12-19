@@ -9,6 +9,7 @@ import {
   WifiOffIcon,
   ZapIcon,
 } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { Highlight } from '@/components/highlight'
 import { AskDocsDemo } from '@/components/product-demos/ask-docs-demo'
 import { SortableBlocksDemo } from '@/components/product-demos/sortable-blocks-demo'
@@ -21,22 +22,23 @@ export const Route = createFileRoute('/')({
   component: LandingPage,
 })
 
-const VCollaborationFeatures: IFeature[] = [
-  { icon: UsersIcon, text: 'Cursores, seleções e nomes de quem está editando' },
-  { icon: LinkIcon, text: 'Convite ou link, com papel de leitor, comentarista ou editor' },
-  { icon: WifiOffIcon, text: 'Caiu a internet? As edições esperam e sincronizam depois' },
-  { icon: HistoryIcon, text: 'Histórico de versões para listar e restaurar' },
-]
-
-const VAiFeatures: IFeature[] = [
-  { icon: SparklesIcon, text: 'Respostas a partir dos documentos do workspace' },
-  { icon: QuoteIcon, text: 'Cada resposta cita o bloco de onde veio, com link até o trecho' },
-  { icon: ShieldCheckIcon, text: 'Só usa os documentos que você tem acesso para ler' },
-  { icon: ZapIcon, text: 'Reindexa o documento logo depois que você para de digitar' },
-]
-
 // The navbar and footer belong to this page only: app pages will get their own layouts.
 function LandingPage() {
+  const { t } = useTranslation()
+  const VCollaborationFeatures: IFeature[] = [
+    { icon: UsersIcon, text: t('live_cursors_selections_and_names_for') },
+    { icon: LinkIcon, text: t('share_by_invitation_or_link_as') },
+    { icon: WifiOffIcon, text: t('edits_sync_when_your_internet_connection') },
+    { icon: HistoryIcon, text: t('browse_and_restore_versions') },
+  ]
+
+  const VAiFeatures: IFeature[] = [
+    { icon: SparklesIcon, text: t('answers_based_on_your_workspace_documents') },
+    { icon: QuoteIcon, text: t('each_answer_cites_its_source_block') },
+    { icon: ShieldCheckIcon, text: t('uses_only_the_documents_you_can') },
+    { icon: ZapIcon, text: t('reindexes_the_document_when_you_stop') },
+  ]
+
   return (
     <div className="flex min-h-svh flex-col">
       <LandingNavbar />
@@ -45,26 +47,26 @@ function LandingPage() {
         <FeatureSection
           id="colaboracao"
           index={1}
-          eyebrow="Colaboração"
+          eyebrow={t('collaboration')}
           title={
             <>
-              Todo mundo no mesmo doc, <Highlight>sem conflito</Highlight>
+              {t('everyone_in_the_same_doc')} <Highlight>{t('in_sync')}</Highlight>
             </>
           }
-          description="Cada pessoa vê as edições das outras na hora. Reorganize blocos, compartilhe com o papel certo e volte a qualquer versão, sem mandar arquivo por email."
+          description={t('see_each_others_edits_as_they')}
           features={VCollaborationFeatures}
           demo={<SortableBlocksDemo />}
         />
         <FeatureSection
           id="ia"
           index={2}
-          eyebrow="IA"
+          eyebrow={t('ai')}
           title={
             <>
-              Uma IA que leu <Highlight>tudo</Highlight> que o time escreveu
+              {t('ai_that_reads')} <Highlight>{t('everything')}</Highlight> {t('your_team_writes')}
             </>
           }
-          description="Pergunte sobre os documentos do workspace e receba a resposta com a fonte, para conferir em um clique."
+          description={t('ask_about_workspace_documents_and_get')}
           features={VAiFeatures}
           demo={<AskDocsDemo />}
           reverse

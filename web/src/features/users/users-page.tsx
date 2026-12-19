@@ -2,6 +2,7 @@ import type { TUserResponse } from '@cowrite/contracts'
 import { Link } from '@tanstack/react-router'
 import { SearchIcon, UsersIcon } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Pagination } from '@/components/pagination'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -33,6 +34,7 @@ interface IUsersPageProps {
  * `/admin/users`: every account, or every guest, with a search. Each row opens the user.
  */
 export function UsersPage({ currentUserId, filters, onFiltersChange }: IUsersPageProps) {
+  const { t } = useTranslation()
   const users = FUseUsers(filters)
   const VTotalPages = Math.max(1, Math.ceil((users.data?.total ?? 0) / VUsersPageSize))
 
@@ -46,7 +48,7 @@ export function UsersPage({ currentUserId, filters, onFiltersChange }: IUsersPag
     <div className="flex min-h-svh flex-col">
       <AppHeader isAdmin />
       <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 py-10 sm:px-6">
-        <h1 className="font-heading text-3xl font-semibold tracking-tight">Usuários</h1>
+        <h1 className="font-heading text-3xl font-semibold tracking-tight">{t('users')}</h1>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <Tabs
             value={filters.type}
@@ -54,12 +56,12 @@ export function UsersPage({ currentUserId, filters, onFiltersChange }: IUsersPag
               onFiltersChange({ ...filters, type: VType as IUsersFilters['type'], page: 1 })
             }
           >
-            <TabsList aria-label="Tipo de usuário">
+            <TabsList aria-label={t('user_type')}>
               <TabsTrigger value="account" className="px-3">
-                Contas
+                {t('accounts')}
               </TabsTrigger>
               <TabsTrigger value="guest" className="px-3">
-                Convidados
+                {t('guests')}
               </TabsTrigger>
             </TabsList>
           </Tabs>
@@ -74,12 +76,12 @@ export function UsersPage({ currentUserId, filters, onFiltersChange }: IUsersPag
         ) : users.isError ? (
           <Empty className="flex-none border py-12">
             <EmptyHeader>
-              <EmptyTitle>Não foi possível carregar os usuários</EmptyTitle>
+              <EmptyTitle>{t('could_not_load_users')}</EmptyTitle>
               <EmptyDescription>{FUserErrorMessage(users.error)}</EmptyDescription>
             </EmptyHeader>
             <EmptyContent>
               <Button variant="outline" onClick={() => users.refetch()}>
-                Tentar de novo
+                {t('try_again')}
               </Button>
             </EmptyContent>
           </Empty>
@@ -89,13 +91,11 @@ export function UsersPage({ currentUserId, filters, onFiltersChange }: IUsersPag
               <EmptyMedia variant="icon">
                 <UsersIcon />
               </EmptyMedia>
-              <EmptyTitle>
-                {filters.type === 'guest' ? 'Nenhum convidado' : 'Nenhum usuário'}
-              </EmptyTitle>
+              <EmptyTitle>{filters.type === 'guest' ? t('no_guests') : t('no_users')}</EmptyTitle>
               <EmptyDescription>
                 {filters.search
-                  ? `Nada encontrado para “${filters.search}”.`
-                  : 'Quem abre um link de compartilhamento sem conta aparece aqui.'}
+                  ? t('no_results_for', { v1: filters.search })
+                  : t('people_who_open_shared_links_without')}
               </EmptyDescription>
             </EmptyHeader>
           </Empty>
@@ -120,6 +120,7 @@ export function UsersPage({ currentUserId, filters, onFiltersChange }: IUsersPag
 
 /** Search field that reports the text only after the person stops typing. */
 function SearchInput({ value, onChange }: { value: string; onChange: (VValue: string) => void }) {
+  const { t } = useTranslation()
   const [text, setText] = useState(value)
   const reported = useRef(value)
   const report = useRef(onChange)
@@ -149,8 +150,8 @@ function SearchInput({ value, onChange }: { value: string; onChange: (VValue: st
       </InputGroupAddon>
       <InputGroupInput
         type="search"
-        aria-label="Buscar por nome ou email"
-        placeholder="Buscar por nome ou email"
+        aria-label={t('search_by_name_or_email')}
+        placeholder={t('search_by_name_or_email')}
         autoComplete="off"
         maxLength={254}
         value={text}
@@ -161,6 +162,7 @@ function SearchInput({ value, onChange }: { value: string; onChange: (VValue: st
 }
 
 function UserRow({ user, isCurrent }: { user: TUserResponse; isCurrent: boolean }) {
+  const { t } = useTranslation()
   return (
     <li className="transition-colors hover:bg-muted/50">
       <Link
@@ -177,18 +179,18 @@ function UserRow({ user, isCurrent }: { user: TUserResponse; isCurrent: boolean 
             }
           >
             {FUserName(user.name)}
-            {isCurrent && <span className="text-muted-foreground"> (você)</span>}
+            {isCurrent && <span className="text-muted-foreground"> {t('you_2')}</span>}
           </span>
           {!user.isAnonymous && (
             <span className="block truncate text-xs text-muted-foreground">{user.email}</span>
           )}
         </span>
         {!user.isAnonymous && !user.emailVerified && (
-          <Badge variant="outline">Não confirmado</Badge>
+          <Badge variant="outline">{t('unverified')}</Badge>
         )}
-        {user.role === 'admin' && <Badge variant="secondary">{VUserRoleLabels.admin}</Badge>}
+        {user.role === 'admin' && <Badge variant="secondary">{t(VUserRoleLabels.admin)}</Badge>}
         <span className="shrink-0 text-xs text-muted-foreground max-sm:hidden">
-          Desde {FFormatDate(user.createdAt)}
+          {t('since')} {FFormatDate(user.createdAt)}
         </span>
       </Link>
     </li>
@@ -196,12 +198,13 @@ function UserRow({ user, isCurrent }: { user: TUserResponse; isCurrent: boolean 
 }
 
 function UsersSkeleton() {
+  const { t } = useTranslation()
   return (
     <div
       className="divide-y rounded-xl border"
       role="status"
       aria-busy="true"
-      aria-label="Carregando usuários"
+      aria-label={t('loading_users')}
     >
       {[0, 1, 2].map((VIndex) => (
         <div key={VIndex} className="flex items-center gap-3 px-4 py-3.5">

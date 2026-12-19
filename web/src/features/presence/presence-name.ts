@@ -1,10 +1,11 @@
+import { FTranslate as t } from '@/i18n'
 /** Name to show for a person in the document: an empty name means the account has none. */
 export function FPresenceName(
   VUser: { userId: string; name: string },
   VCurrentUserId: string,
 ): string {
-  if (VUser.userId === VCurrentUserId) return 'Você'
-  return VUser.name.trim() || 'Sem nome'
+  if (VUser.userId === VCurrentUserId) return t('you')
+  return VUser.name.trim() || t('unnamed')
 }
 
 /** Up to two initials: "Coelho Anônimo" becomes "CA". Empty for an empty name. */

@@ -1,3 +1,4 @@
+import { FTranslate as t } from '@/i18n'
 "use client"
 
 import * as React from "react"
@@ -34,8 +35,8 @@ function Command({
 }
 
 function CommandDialog({
-  title = "Command Palette",
-  description = "Search for a command to run...",
+  title = t("command_palette"),
+  description = t("search_for_a_command_to_run"),
   children,
   className,
   showCloseButton = false,

@@ -1,6 +1,10 @@
+import { VI18n } from '@/i18n'
 import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
 import { afterEach } from 'vitest'
+
+// Existing UI assertions use Portuguese copy, independently of the test runner locale.
+await VI18n.changeLanguage('pt-BR')
 
 // Vitest runs without globals, so Testing Library does not unmount between tests on its own.
 afterEach(() => cleanup())

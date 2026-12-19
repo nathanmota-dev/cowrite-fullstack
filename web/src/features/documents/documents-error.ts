@@ -1,3 +1,4 @@
+import { FTranslate as t } from '@/i18n'
 import { CApiError } from '@/lib/api-client'
 
 /**
@@ -16,27 +17,27 @@ export function FIsAccessError(VError: unknown): boolean {
  */
 export function FDocumentErrorMessage(VError: unknown): string {
   if (!(VError instanceof CApiError)) {
-    return 'Não foi possível falar com o servidor. Confira sua conexão e tente de novo.'
+    return t('could_not_reach_the_server_check')
   }
   switch (VError.VCode) {
     case 'DocumentNotFound':
-      return 'Esse documento não existe ou você não tem acesso a ele.'
+      return t('this_document_does_not_exist_or')
     case 'UserNotFound':
-      return 'Nenhuma conta usa esse email. Crie um link para compartilhar com essa pessoa.'
+      return t('no_account_uses_this_email_create')
     case 'Conflict':
-      return 'Esse email é do dono do documento, que já tem acesso.'
+      return t('this_email_belongs_to_the_document')
     case 'ShareLinkNotFound':
-      return 'Esse link não existe mais.'
+      return t('this_link_no_longer_exists')
     case 'AccountRequired':
-      return 'Você precisa de uma conta para fazer isso.'
+      return t('you_need_an_account_to_do')
     case 'Forbidden':
-      return 'Você não tem permissão para fazer isso neste documento.'
+      return t('you_do_not_have_permission_to')
     case 'Unauthorized':
-      return 'Sua sessão expirou. Entre de novo para continuar.'
+      return t('your_session_expired_sign_in_again')
     case 'InvalidParameters':
-      return 'Confira os dados e tente de novo.'
+      return t('check_your_details_and_try_again')
     default:
-      return 'Algo deu errado. Tente de novo em instantes.'
+      return t('something_went_wrong_try_again_in')
   }
 }
 
@@ -45,7 +46,7 @@ export function FDocumentErrorMessage(VError: unknown): string {
  */
 export function FMemberErrorMessage(VError: unknown): string {
   if (VError instanceof CApiError && VError.VCode === 'UserNotFound') {
-    return 'Essa pessoa já não é membro do documento.'
+    return t('this_person_is_no_longer_a')
   }
   return FDocumentErrorMessage(VError)
 }

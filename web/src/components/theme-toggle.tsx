@@ -1,5 +1,6 @@
 import { MoonIcon, SunIcon } from 'lucide-react'
 import { useTheme } from 'next-themes'
+import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
@@ -8,9 +9,10 @@ import { cn } from '@/lib/utils'
  * One click switches between light and dark: no menu. The icon shows the current theme.
  */
 export function ThemeToggle({ className }: { className?: string }) {
+  const { t } = useTranslation()
   const { resolvedTheme, setTheme } = useTheme()
   const isDark = resolvedTheme === 'dark'
-  const label = isDark ? 'Mudar para o tema claro' : 'Mudar para o tema escuro'
+  const label = isDark ? t('switch_to_light_mode') : t('switch_to_dark_mode')
 
   return (
     <Tooltip>

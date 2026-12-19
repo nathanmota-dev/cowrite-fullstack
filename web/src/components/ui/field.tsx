@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next"
+import VPortuguese from "@/i18n/pt-br.json"
 "use client"
 
 import { useMemo } from "react"
@@ -173,6 +175,8 @@ function FieldSeparator({
   )
 }
 
+const VValidationKeys = Object.keys(VPortuguese).filter((key) => key.startsWith("validation_")) as (keyof typeof VPortuguese)[]
+
 function FieldError({
   className,
   children,
@@ -181,7 +185,12 @@ function FieldError({
 }: React.ComponentProps<"div"> & {
   errors?: Array<{ message?: string } | undefined>
 }) {
+  const { t } = useTranslation()
   const content = useMemo(() => {
+    const FMessage = (message?: string) => {
+      const key = VValidationKeys.find((key) => VPortuguese[key] === message)
+      return key ? t(key) : message
+    }
     if (children) {
       return children
     }
@@ -195,18 +204,18 @@ function FieldError({
     ]
 
     if (uniqueErrors?.length == 1) {
-      return uniqueErrors[0]?.message
+      return FMessage(uniqueErrors[0]?.message)
     }
 
     return (
       <ul className="ml-4 flex list-disc flex-col gap-1">
         {uniqueErrors.map(
           (error, index) =>
-            error?.message && <li key={index}>{error.message}</li>
+            error?.message && <li key={index}>{FMessage(error.message)}</li>
         )}
       </ul>
     )
-  }, [children, errors])
+  }, [children, errors, t])
 
   if (!content) {
     return null

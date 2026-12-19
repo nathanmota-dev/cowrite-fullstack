@@ -1,34 +1,36 @@
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Logo } from '@/components/logo'
 
 /**
  * Landing page footer: the brand, links to the sections and to the auth pages.
  */
 export function LandingFooter() {
+  const { t } = useTranslation()
   return (
     <footer className="border-t">
       <div className="mx-auto grid max-w-6xl gap-10 px-6 py-12 sm:grid-cols-[1fr_auto_auto] sm:gap-16">
         <div className="max-w-xs">
           <Logo />
           <p className="mt-3 text-sm text-muted-foreground">
-            Documentos que o time escreve junto, com uma IA que conhece cada um deles.
+            {t('documents_your_team_writes_together_with')}
           </p>
         </div>
-        <FooterColumn title="Produto">
+        <FooterColumn title={t('product')}>
           <a href="#colaboracao" className="hover:text-foreground">
-            Colaboração
+            {t('collaboration')}
           </a>
           <a href="#ia" className="hover:text-foreground">
-            IA
+            {t('ai')}
           </a>
         </FooterColumn>
-        <FooterColumn title="Conta">
+        <FooterColumn title={t('account')}>
           <Link to="/auth/login" className="hover:text-foreground">
-            Entrar
+            {t('sign_in')}
           </Link>
           <Link to="/auth/register" className="hover:text-foreground">
-            Criar conta
+            {t('create_account')}
           </Link>
         </FooterColumn>
       </div>

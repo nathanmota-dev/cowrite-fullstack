@@ -1,3 +1,4 @@
+import { FTranslate as t } from '@/i18n'
 /**
  * Turns a Better Auth sign-in error into a message for the person. `status` comes from the
  * API: 401 wrong credentials, 403 email not verified (the API sends the link again), 429 rate
@@ -6,13 +7,13 @@
 export function FSignInErrorMessage(VStatus: number | undefined): string {
   switch (VStatus) {
     case 401:
-      return 'Email ou senha incorretos.'
+      return t('incorrect_email_or_password')
     case 403:
-      return 'Seu email ainda não foi confirmado. Enviamos um novo link de confirmação.'
+      return t('your_email_is_unverified_we_sent')
     case 429:
-      return 'Muitas tentativas seguidas. Espere um pouco e tente de novo.'
+      return t('too_many_attempts_wait_a_moment')
     default:
-      return 'Não foi possível entrar agora. Tente de novo em instantes.'
+      return t('could_not_sign_in_try_again')
   }
 }
 
@@ -24,11 +25,11 @@ export function FSignUpErrorMessage(VStatus: number | undefined): string {
   switch (VStatus) {
     case 400:
     case 422:
-      return 'Confira os dados: a senha precisa ter de 8 a 128 caracteres.'
+      return t('check_your_details_your_password_must')
     case 429:
-      return 'Muitas tentativas seguidas. Espere um pouco e tente de novo.'
+      return t('too_many_attempts_wait_a_moment')
     default:
-      return 'Não foi possível criar a conta agora. Tente de novo em instantes.'
+      return t('could_not_create_your_account_try')
   }
 }
 
@@ -38,10 +39,10 @@ export function FSignUpErrorMessage(VStatus: number | undefined): string {
 export function FMagicLinkErrorMessage(VCode: string): string {
   switch (VCode) {
     case 'EXPIRED_TOKEN':
-      return 'Esse link expirou. Peça um novo abaixo.'
+      return t('this_link_has_expired_request_a')
     case 'INVALID_TOKEN':
-      return 'Esse link é inválido ou já foi usado. Peça um novo abaixo.'
+      return t('this_link_is_invalid_or_has')
     default:
-      return 'Não foi possível entrar com o link. Peça um novo abaixo.'
+      return t('could_not_sign_in_with_that')
   }
 }

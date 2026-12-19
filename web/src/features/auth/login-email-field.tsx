@@ -1,5 +1,6 @@
 import type { TMagicLinkRequest, TSignInRequest } from '@cowrite/contracts'
 import type { ControllerFieldState, ControllerRenderProps } from 'react-hook-form'
+import { useTranslation } from 'react-i18next'
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 
@@ -20,15 +21,16 @@ export function LoginEmailField({
   onEmailChange,
   description,
 }: ILoginEmailFieldProps) {
+  const { t } = useTranslation()
   return (
     <Field data-invalid={fieldState.invalid}>
-      <FieldLabel htmlFor={id}>Email</FieldLabel>
+      <FieldLabel htmlFor={id}>{t('email')}</FieldLabel>
       <Input
         {...field}
         id={id}
         type="email"
         autoComplete="email"
-        placeholder="voce@empresa.com"
+        placeholder={t('youcompanycom')}
         aria-invalid={fieldState.invalid}
         className="h-9"
         onChange={(event) => {

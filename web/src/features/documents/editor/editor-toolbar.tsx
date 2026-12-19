@@ -15,6 +15,7 @@ import {
   Undo2Icon,
 } from 'lucide-react'
 import type { MouseEvent, ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
@@ -31,70 +32,6 @@ interface IFormat {
   icon: LucideIcon
   isActive: (VEditor: Editor) => boolean
   run: (VEditor: Editor) => void
-}
-
-const VFormatGroups: IFormat[][] = [
-  [
-    {
-      label: 'Negrito',
-      shortcut: `${VMod}+B`,
-      icon: BoldIcon,
-      isActive: (VEditor) => VEditor.isActive('bold'),
-      run: (VEditor) => VEditor.chain().focus().toggleBold().run(),
-    },
-    {
-      label: 'Itálico',
-      shortcut: `${VMod}+I`,
-      icon: ItalicIcon,
-      isActive: (VEditor) => VEditor.isActive('italic'),
-      run: (VEditor) => VEditor.chain().focus().toggleItalic().run(),
-    },
-    {
-      label: 'Código',
-      shortcut: `${VMod}+E`,
-      icon: CodeIcon,
-      isActive: (VEditor) => VEditor.isActive('code'),
-      run: (VEditor) => VEditor.chain().focus().toggleCode().run(),
-    },
-  ],
-  ([1, 2, 3] as const).map((VLevel) => ({
-    label: `Título ${VLevel}`,
-    shortcut: `${'#'.repeat(VLevel)} + espaço`,
-    icon: [Heading1Icon, Heading2Icon, Heading3Icon][VLevel - 1] as LucideIcon,
-    isActive: (VEditor: Editor) => VEditor.isActive('heading', { level: VLevel }),
-    run: (VEditor: Editor) => VEditor.chain().focus().toggleHeading({ level: VLevel }).run(),
-  })),
-  [
-    {
-      label: 'Lista com marcadores',
-      shortcut: '- + espaço',
-      icon: ListIcon,
-      isActive: (VEditor) => VEditor.isActive('bulletList'),
-      run: (VEditor) => VEditor.chain().focus().toggleBulletList().run(),
-    },
-    {
-      label: 'Lista numerada',
-      shortcut: '1. + espaço',
-      icon: ListOrderedIcon,
-      isActive: (VEditor) => VEditor.isActive('orderedList'),
-      run: (VEditor) => VEditor.chain().focus().toggleOrderedList().run(),
-    },
-    {
-      label: 'Bloco de código',
-      shortcut: '``` + espaço',
-      icon: CodeXmlIcon,
-      isActive: (VEditor) => VEditor.isActive('codeBlock'),
-      run: (VEditor) => VEditor.chain().focus().toggleCodeBlock().run(),
-    },
-  ],
-]
-
-const VAllFormats = VFormatGroups.flat()
-const VSaveLabels: Record<TDocumentSaveState, string> = {
-  saved: 'Salvo',
-  saving: 'Salvando…',
-  unsaved: 'Não salvo',
-  unconfirmed: 'Sem confirmação',
 }
 
 /** Keeps the editor's focus and cursor when a toolbar button is pressed with the mouse. */
@@ -132,6 +69,70 @@ export function EditorToolbar({
   editor: Editor
   saveState?: TDocumentSaveState
 }) {
+  const { t } = useTranslation()
+  const VFormatGroups: IFormat[][] = [
+    [
+      {
+        label: t('bold'),
+        shortcut: `${VMod}+B`,
+        icon: BoldIcon,
+        isActive: (VEditor) => VEditor.isActive('bold'),
+        run: (VEditor) => VEditor.chain().focus().toggleBold().run(),
+      },
+      {
+        label: t('italic'),
+        shortcut: `${VMod}+I`,
+        icon: ItalicIcon,
+        isActive: (VEditor) => VEditor.isActive('italic'),
+        run: (VEditor) => VEditor.chain().focus().toggleItalic().run(),
+      },
+      {
+        label: t('code'),
+        shortcut: `${VMod}+E`,
+        icon: CodeIcon,
+        isActive: (VEditor) => VEditor.isActive('code'),
+        run: (VEditor) => VEditor.chain().focus().toggleCode().run(),
+      },
+    ],
+    ([1, 2, 3] as const).map((VLevel) => ({
+      label: t('heading', { v1: VLevel }),
+      shortcut: t('space', { v1: '#'.repeat(VLevel) }),
+      icon: [Heading1Icon, Heading2Icon, Heading3Icon][VLevel - 1] as LucideIcon,
+      isActive: (VEditor: Editor) => VEditor.isActive('heading', { level: VLevel }),
+      run: (VEditor: Editor) => VEditor.chain().focus().toggleHeading({ level: VLevel }).run(),
+    })),
+    [
+      {
+        label: t('bulleted_list'),
+        shortcut: t('space_2'),
+        icon: ListIcon,
+        isActive: (VEditor) => VEditor.isActive('bulletList'),
+        run: (VEditor) => VEditor.chain().focus().toggleBulletList().run(),
+      },
+      {
+        label: t('numbered_list'),
+        shortcut: t('1_space'),
+        icon: ListOrderedIcon,
+        isActive: (VEditor) => VEditor.isActive('orderedList'),
+        run: (VEditor) => VEditor.chain().focus().toggleOrderedList().run(),
+      },
+      {
+        label: t('code_block'),
+        shortcut: t('space_3'),
+        icon: CodeXmlIcon,
+        isActive: (VEditor) => VEditor.isActive('codeBlock'),
+        run: (VEditor) => VEditor.chain().focus().toggleCodeBlock().run(),
+      },
+    ],
+  ]
+
+  const VAllFormats = VFormatGroups.flat()
+  const VSaveLabels: Record<TDocumentSaveState, string> = {
+    saved: t('saved'),
+    saving: t('saving'),
+    unsaved: t('unsaved'),
+    unconfirmed: t('save_unconfirmed'),
+  }
   const state = useEditorState({
     editor,
     selector: ({ editor: VEditor }) => ({
@@ -145,14 +146,14 @@ export function EditorToolbar({
     <TooltipProvider>
       <div
         role="toolbar"
-        aria-label="Formatação"
+        aria-label={t('formatting')}
         className="sticky top-0 z-10 flex flex-wrap items-center gap-1 bg-background px-2 py-1.5"
       >
-        <Hint label="Desfazer" shortcut={`${VMod}+Z`}>
+        <Hint label={t('undo')} shortcut={`${VMod}+Z`}>
           <Button
             variant="ghost"
             size="icon"
-            aria-label="Desfazer"
+            aria-label={t('undo')}
             onMouseDown={keepEditorFocus}
             disabled={!state.canUndo}
             onClick={() => editor.chain().focus().undo().run()}
@@ -160,11 +161,11 @@ export function EditorToolbar({
             <Undo2Icon />
           </Button>
         </Hint>
-        <Hint label="Refazer" shortcut={`${VMod}+Shift+Z`}>
+        <Hint label={t('redo')} shortcut={`${VMod}+Shift+Z`}>
           <Button
             variant="ghost"
             size="icon"
-            aria-label="Refazer"
+            aria-label={t('redo')}
             onMouseDown={keepEditorFocus}
             disabled={!state.canRedo}
             onClick={() => editor.chain().focus().redo().run()}
@@ -194,7 +195,7 @@ export function EditorToolbar({
         ))}
         <Badge
           role="status"
-          aria-label="Salvamento"
+          aria-label={t('save_status')}
           variant={saveState === 'unsaved' ? 'destructive' : 'outline'}
           className="ml-auto"
         >

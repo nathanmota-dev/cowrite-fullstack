@@ -1,5 +1,6 @@
 import { EyeIcon, EyeOffIcon } from 'lucide-react'
 import { type ComponentProps, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   InputGroup,
   InputGroupAddon,
@@ -11,6 +12,7 @@ import {
  * Password field with a button that shows or hides what was typed.
  */
 export function PasswordInput(props: Omit<ComponentProps<typeof InputGroupInput>, 'type'>) {
+  const { t } = useTranslation()
   const [visible, setVisible] = useState(false)
 
   return (
@@ -19,7 +21,7 @@ export function PasswordInput(props: Omit<ComponentProps<typeof InputGroupInput>
       <InputGroupAddon align="inline-end">
         <InputGroupButton
           size="icon-xs"
-          aria-label={visible ? 'Esconder senha' : 'Mostrar senha'}
+          aria-label={visible ? t('hide_password') : t('show_password')}
           aria-pressed={visible}
           onClick={() => setVisible((VShown) => !VShown)}
         >

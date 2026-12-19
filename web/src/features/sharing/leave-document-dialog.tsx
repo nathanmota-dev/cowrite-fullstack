@@ -1,4 +1,5 @@
 import type { TDocumentResponse } from '@cowrite/contracts'
+import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { FDocumentTitle } from '@/features/documents/document-format'
 import { FDocumentErrorMessage } from '@/features/documents/documents-error'
@@ -13,13 +14,14 @@ interface ILeaveDocumentDialogProps {
 }
 
 export function LeaveDocumentDialog({ document, userId, onClose }: ILeaveDocumentDialogProps) {
+  const { t } = useTranslation()
   const leaveDocument = FUseLeaveDocument()
 
   async function confirm() {
     if (!document) return
     try {
       await leaveDocument.mutateAsync({ documentId: document.id, userId })
-      toast.success('Seu acesso pelo convite foi removido.')
+      toast.success(t('your_access_through_the_invitation_was'))
     } catch (VError) {
       toast.error(FDocumentErrorMessage(VError))
     }
@@ -29,9 +31,9 @@ export function LeaveDocumentDialog({ document, userId, onClose }: ILeaveDocumen
   return (
     <ConfirmDialog
       open={document !== null}
-      title={`Remover seu acesso a “${FDocumentTitle(document?.title ?? '')}”?`}
-      description="O documento sairá da lista “Compartilhados comigo”. O dono pode convidar você novamente."
-      confirmLabel="Remover acesso"
+      title={t('remove_your_access_to', { v1: FDocumentTitle(document?.title ?? '') })}
+      description={t('the_document_will_disappear_from_shared')}
+      confirmLabel={t('remove_access')}
       pending={leaveDocument.isPending}
       onConfirm={confirm}
       onClose={onClose}

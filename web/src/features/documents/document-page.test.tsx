@@ -3,7 +3,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as Y from 'yjs'
-import { VRoleLabels } from '@/features/sharing/share-roles'
+import { VI18n } from '@/i18n'
 import { CApiError } from '@/lib/api-client'
 import { FFakeWebSockets } from '@/test/fake-web-socket'
 import { FRenderWithProviders } from '@/test/render-with-providers'
@@ -183,8 +183,30 @@ describe('DocumentPage', () => {
     expect(VMain.getByRole('button', { name: 'Compartilhar' })).toBeInTheDocument()
     expect(VMain.getByRole('link', { name: 'Meus documentos' })).toBeInTheDocument()
     expect(within(screen.getByRole('banner')).getAllByRole('button')).toEqual([
+      screen.getByRole('button', { name: 'Mudar idioma para inglês' }),
       screen.getByRole('button', { name: 'Sair' }),
     ])
+  })
+
+  it('switches language in one click while keeping the current editor and its content', async () => {
+    await FOpenPage()
+    const VEditor = screen.getByLabelText('Conteúdo do documento')
+
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'Mudar idioma para inglês' }))
+      expect(await screen.findByLabelText('Document content')).toBe(VEditor)
+      expect(VEditor).toHaveTextContent('Primeira linha')
+      expect(screen.getByRole('button', { name: 'Share' })).toBeInTheDocument()
+      expect(localStorage.getItem('cowrite-language')).toBe('en')
+      expect(document.documentElement.lang).toBe('en')
+
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Switch language to Portuguese (Brazil)' }),
+      )
+      expect(await screen.findByRole('button', { name: 'Compartilhar' })).toBeInTheDocument()
+    } finally {
+      await act(() => VI18n.changeLanguage('pt-BR'))
+    }
   })
 
   it('shows "not found" for a document the person cannot access', async () => {
@@ -201,23 +223,26 @@ describe('DocumentPage', () => {
   })
 
   it.each([
-    ['owner', true, true],
-    ['editor', true, false],
-    ['commenter', false, false],
-    ['viewer', false, false],
-  ] as const)('shows the %s only the actions of the role', async (VRole, VRenames, VOwns) => {
-    vi.mocked(FGetDocument).mockResolvedValue({ ...VDocument, role: VRole })
+    ['owner', 'Dono', true, true],
+    ['editor', 'Editor', true, false],
+    ['commenter', 'Comentarista', false, false],
+    ['viewer', 'Leitor', false, false],
+  ] as const)(
+    'shows the %s only the actions of the role',
+    async (VRole, VRoleLabel, VRenames, VOwns) => {
+      vi.mocked(FGetDocument).mockResolvedValue({ ...VDocument, role: VRole })
 
-    await FRenderWithProviders(
-      <DocumentPage documentId={VDocument.id} userId={VDocument.ownerId} />,
-    )
-    await screen.findByText(VRoleLabels[VRole])
+      await FRenderWithProviders(
+        <DocumentPage documentId={VDocument.id} userId={VDocument.ownerId} />,
+      )
+      await screen.findByText(VRoleLabel)
 
-    expect(screen.queryByLabelText('Título do documento') !== null).toBe(VRenames)
-    expect(screen.queryByRole('button', { name: 'Compartilhar' }) !== null).toBe(VOwns)
-    expect(screen.queryByRole('button', { name: 'Apagar' }) !== null).toBe(VOwns)
-    expect(screen.queryByText(/Você está como/)).not.toBeInTheDocument()
-  })
+      expect(screen.queryByLabelText('Título do documento') !== null).toBe(VRenames)
+      expect(screen.queryByRole('button', { name: 'Compartilhar' }) !== null).toBe(VOwns)
+      expect(screen.queryByRole('button', { name: 'Apagar' }) !== null).toBe(VOwns)
+      expect(screen.queryByText(/Você está como/)).not.toBeInTheDocument()
+    },
+  )
 
   describe('editor', () => {
     it('marks local edits pending until their receipts arrive, including after reconnecting', async () => {

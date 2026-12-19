@@ -1,5 +1,6 @@
 import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { Link2OffIcon } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
 import { Button } from '@/components/ui/button'
 import {
@@ -42,6 +43,7 @@ function DocumentRoute() {
 }
 
 function DocumentRouteError() {
+  const { t } = useTranslation()
   const router = useRouter()
   return (
     <main className="mx-auto flex min-h-svh w-full max-w-3xl items-center px-6">
@@ -50,14 +52,12 @@ function DocumentRouteError() {
           <EmptyMedia variant="icon">
             <Link2OffIcon />
           </EmptyMedia>
-          <EmptyTitle>Não foi possível abrir o link</EmptyTitle>
-          <EmptyDescription>
-            Confira sua conexão e se o navegador aceita cookies, e tente de novo.
-          </EmptyDescription>
+          <EmptyTitle>{t('could_not_open_the_link')}</EmptyTitle>
+          <EmptyDescription>{t('check_your_connection_and_make_sure')}</EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
           <Button variant="outline" onClick={() => router.invalidate()}>
-            Tentar de novo
+            {t('try_again')}
           </Button>
         </EmptyContent>
       </Empty>

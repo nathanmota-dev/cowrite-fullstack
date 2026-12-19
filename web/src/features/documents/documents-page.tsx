@@ -10,6 +10,7 @@ import {
   UsersIcon,
 } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Pagination } from '@/components/pagination'
 import { Button } from '@/components/ui/button'
@@ -58,6 +59,7 @@ interface IDocumentsPageProps {
  * `/home`: the documents the person owns and the ones shared with them, in two tabs.
  */
 export function DocumentsPage({ userId, isAdmin, scope, onScopeChange }: IDocumentsPageProps) {
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const createDocument = FUseCreateDocument()
 
@@ -76,7 +78,7 @@ export function DocumentsPage({ userId, isAdmin, scope, onScopeChange }: IDocume
       <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 py-10 sm:px-6 lg:max-w-4xl">
         <div className="flex flex-wrap items-center gap-x-1 gap-y-2 sm:gap-x-3">
           <h1 className="font-heading text-2xl font-semibold tracking-tight sm:text-3xl">
-            Documentos
+            {t('documents')}
           </h1>
           <Button
             className="ml-auto max-sm:px-2 max-sm:text-xs"
@@ -84,7 +86,7 @@ export function DocumentsPage({ userId, isAdmin, scope, onScopeChange }: IDocume
             disabled={createDocument.isPending}
           >
             {createDocument.isPending ? <Spinner /> : <PlusIcon data-icon="inline-start" />}
-            Novo documento
+            {t('new_document')}
           </Button>
         </div>
         <Tabs
@@ -92,18 +94,18 @@ export function DocumentsPage({ userId, isAdmin, scope, onScopeChange }: IDocume
           onValueChange={(VValue) => onScopeChange(VValue as TDocumentsScope)}
           className="gap-4"
         >
-          <TabsList aria-label="Documentos" data-scope={scope} className="document-tabs-list">
+          <TabsList aria-label={t('documents')} data-scope={scope} className="document-tabs-list">
             <TabsTrigger
               value="owned"
               className="px-2 max-[374px]:px-0.5 max-[374px]:text-xs sm:px-3"
             >
-              Meus documentos
+              {t('my_documents')}
             </TabsTrigger>
             <TabsTrigger
               value="shared"
               className="px-2 max-[374px]:px-0.5 max-[374px]:text-xs sm:px-3"
             >
-              Compartilhados comigo
+              {t('shared_with_me')}
             </TabsTrigger>
           </TabsList>
           <TabsContent value="owned" forceMount hidden={scope !== 'owned'}>
@@ -117,15 +119,15 @@ export function DocumentsPage({ userId, isAdmin, scope, onScopeChange }: IDocume
                     <EmptyMedia variant="icon">
                       <FileTextIcon />
                     </EmptyMedia>
-                    <EmptyTitle>Nenhum documento ainda</EmptyTitle>
+                    <EmptyTitle>{t('no_documents_yet')}</EmptyTitle>
                     <EmptyDescription>
-                      Crie o primeiro e chame o time para escrever junto.
+                      {t('create_your_first_document_and_invite')}
                     </EmptyDescription>
                   </EmptyHeader>
                   <EmptyContent>
                     <Button onClick={create} disabled={createDocument.isPending}>
                       <PlusIcon data-icon="inline-start" />
-                      Criar documento
+                      {t('create_document')}
                     </Button>
                   </EmptyContent>
                 </Empty>
@@ -143,11 +145,8 @@ export function DocumentsPage({ userId, isAdmin, scope, onScopeChange }: IDocume
                     <EmptyMedia variant="icon">
                       <UsersIcon />
                     </EmptyMedia>
-                    <EmptyTitle>Nada compartilhado com você</EmptyTitle>
-                    <EmptyDescription>
-                      Quando alguém convidar você pelo email, o documento aparece aqui. Documentos
-                      abertos por link não entram na lista.
-                    </EmptyDescription>
+                    <EmptyTitle>{t('nothing_shared_with_you_yet')}</EmptyTitle>
+                    <EmptyDescription>{t('when_someone_invites_you_by_email')}</EmptyDescription>
                   </EmptyHeader>
                 </Empty>
               }
@@ -169,6 +168,7 @@ interface IDocumentsListProps {
 
 /** One tab: a page of documents, most recently changed first, with the actions of each. */
 function DocumentsList({ scope, active, userId, empty }: IDocumentsListProps) {
+  const { t } = useTranslation()
   const [page, setPage] = useState(1)
   const documents = FUseDocuments({ scope, page, enabled: active })
   const [renaming, setRenaming] = useState<TDocumentResponse | null>(null)
@@ -200,12 +200,12 @@ function DocumentsList({ scope, active, userId, empty }: IDocumentsListProps) {
       ) : !VData ? (
         <Empty className="flex-none border py-12">
           <EmptyHeader>
-            <EmptyTitle>Não foi possível carregar seus documentos</EmptyTitle>
+            <EmptyTitle>{t('could_not_load_your_documents')}</EmptyTitle>
             <EmptyDescription>{FDocumentErrorMessage(documents.error)}</EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
             <Button variant="outline" onClick={() => documents.refetch()}>
-              Tentar de novo
+              {t('try_again')}
             </Button>
           </EmptyContent>
         </Empty>
@@ -248,6 +248,7 @@ interface IDocumentRowProps {
 }
 
 function DocumentRow({ document, scope, onRename, onDelete, onLeave }: IDocumentRowProps) {
+  const { t } = useTranslation()
   const VTitle = FDocumentTitle(document.title)
   return (
     <li className="flex items-center gap-2 pr-2 transition-colors hover:bg-muted/50">
@@ -269,18 +270,18 @@ function DocumentRow({ document, scope, onRename, onDelete, onLeave }: IDocument
           </span>
           {scope === 'shared' && (
             <span className="block truncate text-xs text-muted-foreground">
-              De {document.ownerName || 'alguém sem nome'}
+              {t('by')} {document.ownerName || t('someone_without_a_name')}
             </span>
           )}
         </span>
         {scope === 'shared' && <RoleBadge role={document.role} />}
         <span className="shrink-0 text-xs text-muted-foreground max-sm:hidden">
-          Editado {FRelativeTime(document.updatedAt)}
+          {t('edited')} {FRelativeTime(document.updatedAt)}
         </span>
       </Link>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon-sm" aria-label={`Ações de ${VTitle}`}>
+          <Button variant="ghost" size="icon-sm" aria-label={t('actions_for', { v1: VTitle })}>
             <EllipsisIcon />
           </Button>
         </DropdownMenuTrigger>
@@ -288,18 +289,18 @@ function DocumentRow({ document, scope, onRename, onDelete, onLeave }: IDocument
           {FHasMinRole(document.role, 'editor') && (
             <DropdownMenuItem onSelect={onRename}>
               <PencilIcon />
-              Renomear
+              {t('rename')}
             </DropdownMenuItem>
           )}
           {scope === 'owned' ? (
             <DropdownMenuItem variant="destructive" onSelect={onDelete}>
               <Trash2Icon />
-              Apagar
+              {t('delete_2')}
             </DropdownMenuItem>
           ) : (
             <DropdownMenuItem variant="destructive" onSelect={onLeave}>
               <UserMinusIcon />
-              Remover meu acesso
+              {t('remove_my_access')}
             </DropdownMenuItem>
           )}
         </DropdownMenuContent>
@@ -309,12 +310,13 @@ function DocumentRow({ document, scope, onRename, onDelete, onLeave }: IDocument
 }
 
 function DocumentsSkeleton() {
+  const { t } = useTranslation()
   return (
     <div
       className="divide-y rounded-xl border motion-reduce:[&_[data-slot=skeleton]]:animate-none"
       role="status"
       aria-busy="true"
-      aria-label="Carregando documentos"
+      aria-label={t('loading_documents')}
     >
       {[0, 1, 2].map((VIndex) => (
         <div key={VIndex} className="flex items-center gap-3 px-4 py-3.5">

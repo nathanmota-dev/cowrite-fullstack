@@ -2,6 +2,7 @@ import { type TSignInRequest, VSignInRequestSchema } from '@cowrite/contracts'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useNavigate } from '@tanstack/react-router'
 import { Controller, useForm } from 'react-hook-form'
+import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
@@ -18,6 +19,7 @@ interface IPasswordLoginFormProps {
 }
 
 export function PasswordLoginForm({ defaultEmail, onEmailChange }: IPasswordLoginFormProps) {
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const form = useForm<TSignInRequest>({
     resolver: zodResolver(VSignInRequestSchema),
@@ -56,7 +58,7 @@ export function PasswordLoginForm({ defaultEmail, onEmailChange }: IPasswordLogi
           control={form.control}
           render={({ field, fieldState }) => (
             <Field data-invalid={fieldState.invalid}>
-              <FieldLabel htmlFor="login-password">Senha</FieldLabel>
+              <FieldLabel htmlFor="login-password">{t('password')}</FieldLabel>
               <PasswordInput
                 {...field}
                 id="login-password"
@@ -70,7 +72,7 @@ export function PasswordLoginForm({ defaultEmail, onEmailChange }: IPasswordLogi
         />
         <Button type="submit" size="lg" className="w-full" disabled={form.formState.isSubmitting}>
           {form.formState.isSubmitting && <Spinner />}
-          Entrar
+          {t('sign_in')}
         </Button>
       </FieldGroup>
     </form>

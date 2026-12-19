@@ -1,5 +1,6 @@
 import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react'
 import { type ReactNode, useCallback, useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Highlight } from '@/components/highlight'
 import { AskDocsDemo } from '@/components/product-demos/ask-docs-demo'
 import { LiveCursorsDemo } from '@/components/product-demos/live-cursors-demo'
@@ -18,56 +19,54 @@ interface ISlide {
   description: string
 }
 
-const VSlides: ISlide[] = [
-  {
-    id: 'live',
-    eyebrow: 'Tempo real',
-    demo: <LiveCursorsDemo />,
-    title: (VActive) => (
-      <>
-        Escreva junto,
-        <br />
-        <Highlight active={VActive}>ao mesmo tempo</Highlight>
-      </>
-    ),
-    description:
-      'Cursores, seleções e nomes de quem está no documento, ao vivo. Caiu a conexão? Suas edições esperam e sincronizam quando ela volta.',
-  },
-  {
-    id: 'blocks',
-    eyebrow: 'Blocos',
-    demo: <SortableBlocksDemo />,
-    title: (VActive) => (
-      <>
-        Ideias que mudam
-        <br />
-        de lugar <Highlight active={VActive}>num arrasto</Highlight>
-      </>
-    ),
-    description:
-      'Reorganize seções inteiras e o time vê a nova ordem na hora. Cada versão fica no histórico, pronta para restaurar.',
-  },
-  {
-    id: 'ai',
-    eyebrow: 'IA',
-    demo: <AskDocsDemo />,
-    title: (VActive) => (
-      <>
-        Pergunte aos seus docs,
-        <br />
-        receba a <Highlight active={VActive}>fonte certa</Highlight>
-      </>
-    ),
-    description:
-      'A IA responde com base nos documentos do workspace e cita o bloco de onde tirou cada resposta.',
-  },
-]
-
 /**
  * Login side panel: a carousel of the product's three ideas, each with a demo the person can
  * play with. Advances by itself every `VSlideMs`, and pauses while the pointer or focus is on it.
  */
 export function LoginShowcase() {
+  const { t } = useTranslation()
+  const VSlides: ISlide[] = [
+    {
+      id: 'live',
+      eyebrow: t('real_time'),
+      demo: <LiveCursorsDemo />,
+      title: (VActive) => (
+        <>
+          {t('write_together')}
+          <br />
+          <Highlight active={VActive}>{t('in_real_time')}</Highlight>
+        </>
+      ),
+      description: t('see_live_cursors_selections_and_names'),
+    },
+    {
+      id: 'blocks',
+      eyebrow: t('blocks'),
+      demo: <SortableBlocksDemo />,
+      title: (VActive) => (
+        <>
+          {t('move_ideas')}
+          <br />
+          {t('around')} <Highlight active={VActive}>{t('with_a_drag')}</Highlight>
+        </>
+      ),
+      description: t('reorder_entire_sections_and_your_team'),
+    },
+    {
+      id: 'ai',
+      eyebrow: t('ai'),
+      demo: <AskDocsDemo />,
+      title: (VActive) => (
+        <>
+          {t('ask_your_docs_2')}
+          <br />
+          {t('get_the')} <Highlight active={VActive}>{t('original_source')}</Highlight>
+        </>
+      ),
+      description: t('ai_answers_from_your_workspace_documents'),
+    },
+  ]
+
   const [api, setApi] = useState<CarouselApi>()
   const [selected, setSelected] = useState(0)
   const [hovered, setHovered] = useState(false)
@@ -97,8 +96,8 @@ export function LoginShowcase() {
 
   return (
     <aside
-      aria-label="Conheça o Cowrite"
-      aria-roledescription="carrossel"
+      aria-label={t('get_to_know_cowrite')}
+      aria-roledescription={t('carousel')}
       className="relative hidden overflow-hidden bg-muted/50 lg:flex lg:flex-col dark:bg-card/40"
       onPointerEnter={() => setHovered(true)}
       onPointerLeave={() => {
@@ -131,7 +130,7 @@ export function LoginShowcase() {
             return (
               <CarouselItem
                 key={VSlide.id}
-                aria-label={`${VIndex + 1} de ${VSlides.length}`}
+                aria-label={t('of', { v1: VIndex + 1, v2: VSlides.length })}
                 aria-hidden={!VActive}
                 inert={!VActive}
                 className="flex h-full flex-col px-12 pt-12 xl:px-16"
@@ -164,7 +163,7 @@ export function LoginShowcase() {
       <div className="relative flex items-center gap-3 px-12 pb-10 xl:px-16">
         <button
           type="button"
-          aria-label="Slide anterior"
+          aria-label={t('previous_slide_2')}
           onClick={() => api?.scrollPrev()}
           className="flex size-8 items-center justify-center rounded-full border bg-background/70 text-muted-foreground backdrop-blur transition-colors hover:text-foreground"
         >
@@ -177,7 +176,7 @@ export function LoginShowcase() {
               <button
                 key={VSlide.id}
                 type="button"
-                aria-label={`Ir para o slide ${VIndex + 1}: ${VSlide.eyebrow}`}
+                aria-label={t('go_to_slide', { v1: VIndex + 1, v2: VSlide.eyebrow })}
                 aria-current={VActive}
                 onClick={() => api?.scrollTo(VIndex)}
                 className={cn(
@@ -201,7 +200,7 @@ export function LoginShowcase() {
         </div>
         <button
           type="button"
-          aria-label="Próximo slide"
+          aria-label={t('next_slide_2')}
           onClick={() => api?.scrollNext()}
           className="flex size-8 items-center justify-center rounded-full border bg-background/70 text-muted-foreground backdrop-blur transition-colors hover:text-foreground"
         >

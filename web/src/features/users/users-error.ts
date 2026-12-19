@@ -1,3 +1,4 @@
+import { FTranslate as t } from '@/i18n'
 import { CApiError } from '@/lib/api-client'
 
 /**
@@ -5,22 +6,22 @@ import { CApiError } from '@/lib/api-client'
  */
 export function FUserErrorMessage(VError: unknown): string {
   if (!(VError instanceof CApiError)) {
-    return 'Não foi possível falar com o servidor. Confira sua conexão e tente de novo.'
+    return t('could_not_reach_the_server_check')
   }
   switch (VError.VCode) {
     case 'UserNotFound':
-      return 'Esse usuário não existe mais.'
+      return t('this_user_no_longer_exists')
     case 'SessionNotFound':
-      return 'Essa sessão já foi encerrada.'
+      return t('this_session_has_already_ended')
     case 'Conflict':
-      return 'Essa ação não é permitida para este usuário.'
+      return t('this_action_is_not_allowed_for')
     case 'Forbidden':
-      return 'Só administradores podem fazer isso.'
+      return t('only_administrators_can_do_this')
     case 'Unauthorized':
-      return 'Sua sessão expirou. Entre de novo para continuar.'
+      return t('your_session_expired_sign_in_again')
     case 'InvalidParameters':
-      return 'Confira os dados e tente de novo.'
+      return t('check_your_details_and_try_again')
     default:
-      return 'Algo deu errado. Tente de novo em instantes.'
+      return t('something_went_wrong_try_again_in')
   }
 }

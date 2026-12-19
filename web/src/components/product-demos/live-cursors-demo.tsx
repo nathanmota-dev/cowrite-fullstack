@@ -11,19 +11,9 @@ import { restrictToParentElement } from '@dnd-kit/modifiers'
 import { CSS } from '@dnd-kit/utilities'
 import { MousePointer2Icon } from 'lucide-react'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { cn } from '@/lib/utils'
 import { Cursor } from './cursor'
-
-const VPeers = [
-  { name: 'Ana', color: 'var(--presence-1)', className: 'top-[20%] left-[62%]', delay: '0s' },
-  {
-    name: 'Coelho Anônimo',
-    color: 'var(--presence-3)',
-    className: 'top-[54%] left-[16%]',
-    delay: '-2s',
-  },
-  { name: 'Rafa', color: 'var(--presence-4)', className: 'top-[72%] left-[34%]', delay: '-4s' },
-]
 
 const VYouColor = 'var(--presence-5)'
 
@@ -32,6 +22,18 @@ const VYouColor = 'var(--presence-5)'
  * around the page.
  */
 export function LiveCursorsDemo() {
+  const { t } = useTranslation()
+  const VPeers = [
+    { name: 'Ana', color: 'var(--presence-1)', className: 'top-[20%] left-[62%]', delay: '0s' },
+    {
+      name: t('anonymous_rabbit'),
+      color: 'var(--presence-3)',
+      className: 'top-[54%] left-[16%]',
+      delay: '-2s',
+    },
+    { name: 'Rafa', color: 'var(--presence-4)', className: 'top-[72%] left-[34%]', delay: '-4s' },
+  ]
+
   const [position, setPosition] = useState({ x: 250, y: 150 })
   const [moved, setMoved] = useState(false)
   const sensors = useSensors(useSensor(PointerSensor), useSensor(KeyboardSensor))
@@ -46,10 +48,10 @@ export function LiveCursorsDemo() {
       <div className="relative h-[300px] w-full max-w-[440px] rounded-2xl border bg-card/90 p-6 shadow-2xl shadow-black/5 backdrop-blur dark:shadow-black/40">
         <div className="mb-5 flex items-center justify-between">
           <span className="text-xs font-medium text-muted-foreground">
-            Planejamento do trimestre
+            {t('quarterly_planning')}
           </span>
           <div className="flex -space-x-1.5">
-            {[...VPeers, { name: 'Você', color: VYouColor }].map((VPeer) => (
+            {[...VPeers, { name: t('you'), color: VYouColor }].map((VPeer) => (
               <span
                 key={VPeer.name}
                 className="flex size-6 items-center justify-center rounded-full text-[10px] font-semibold text-white ring-2 ring-card"
@@ -61,7 +63,7 @@ export function LiveCursorsDemo() {
           </div>
         </div>
         <p className="font-heading text-xl font-semibold tracking-tight">
-          Metas para o Q1
+          {t('q1_goals')}
           <span className="ml-0.5 inline-block h-5 w-0.5 translate-y-0.5 animate-caret-blink bg-presence-1" />
         </p>
         <div className="mt-4 space-y-2.5">
@@ -99,7 +101,7 @@ export function LiveCursorsDemo() {
           )}
         >
           <MousePointer2Icon className="size-3" />
-          Arraste o seu cursor
+          {t('drag_your_cursor')}
         </span>
       </div>
     </DndContext>
@@ -107,6 +109,7 @@ export function LiveCursorsDemo() {
 }
 
 function YourCursor({ x, y }: { x: number; y: number }) {
+  const { t } = useTranslation()
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: 'you',
   })
@@ -115,7 +118,7 @@ function YourCursor({ x, y }: { x: number; y: number }) {
     <button
       ref={setNodeRef}
       type="button"
-      aria-label="Seu cursor: arraste para mover"
+      aria-label={t('your_cursor_drag_to_move')}
       className={cn(
         'absolute top-0 left-0 cursor-grab touch-none rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring',
         isDragging && 'z-10 cursor-grabbing',
@@ -127,7 +130,7 @@ function YourCursor({ x, y }: { x: number; y: number }) {
       {...attributes}
     >
       <Cursor
-        name="Você"
+        name={t('you')}
         color={VYouColor}
         className={cn('transition-transform', isDragging && 'scale-110')}
       />

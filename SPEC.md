@@ -81,6 +81,10 @@ Os tokens ficam em `web/src/index.css`, como variáveis CSS do shadcn, nos temas
 
 A estrutura de pastas do monorepo está no `README.md`. Pastas planejadas que ainda não existem: `server/worker` (BullMQ: compactação e versões) e `server/ai` (AI Service).
 
+### Idiomas da interface
+
+A interface web usa i18next com os catálogos `web/src/i18n/pt-br.json` e `web/src/i18n/en.json`. Na primeira visita, a interface abre em inglês se esse for o idioma do navegador e em PT-BR nos demais casos. Uma escolha manual tem prioridade. O botão na navbar mostra o código do idioma e a bandeira correspondente (Brasil ou Estados Unidos) e alterna entre PT-BR e EN num clique e guarda a preferência no navegador. A troca atualiza a interface e a formatação de datas e horários na tela atual.
+
 ## Identidade e permissões
 
 Toda conexão tem uma identidade e um papel, com ou sem login. Login só é exigido para criar documentos e usar IA.

@@ -7,6 +7,7 @@ import {
 import { zodResolver } from '@hookform/resolvers/zod'
 import { XIcon } from 'lucide-react'
 import { Controller, useForm } from 'react-hook-form'
+import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
@@ -25,22 +26,23 @@ import {
 } from './sharing-queries'
 
 export function ShareMembersSection({ documentId }: { documentId: string }) {
+  const { t } = useTranslation()
   const members = FUseMembers(documentId)
 
   return (
     <section aria-labelledby="share-members-title" className="grid grid-cols-1 gap-3">
       <h3 id="share-members-title" className="text-sm font-medium">
-        Pessoas
+        {t('people')}
       </h3>
       <InviteForm documentId={documentId} />
       {members.isPending ? (
-        <Skeleton className="h-10 w-full" role="status" aria-label="Carregando pessoas" />
+        <Skeleton className="h-10 w-full" role="status" aria-label={t('loading_people')} />
       ) : members.isError ? (
         <SectionError error={members.error} onRetry={() => members.refetch()} />
       ) : members.data.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Ninguém foi convidado ainda.</p>
+        <p className="text-sm text-muted-foreground">{t('no_one_has_been_invited_yet')}</p>
       ) : (
-        <ul aria-label="Pessoas com acesso" className="divide-y rounded-lg border">
+        <ul aria-label={t('people_with_access')} className="divide-y rounded-lg border">
           {members.data.map((VMember) => (
             <MemberRow key={VMember.userId} documentId={documentId} member={VMember} />
           ))}
@@ -51,6 +53,7 @@ export function ShareMembersSection({ documentId }: { documentId: string }) {
 }
 
 function InviteForm({ documentId }: { documentId: string }) {
+  const { t } = useTranslation()
   const inviteMember = FUseInviteMember(documentId)
   const form = useForm<TInviteMemberRequest>({
     resolver: zodResolver(VInviteMemberRequestSchema),
@@ -61,7 +64,10 @@ function InviteForm({ documentId }: { documentId: string }) {
     try {
       const VMember = await inviteMember.mutateAsync(VValues)
       toast.success(
-        `${VMember.name || VMember.email} agora tem acesso como ${VRoleLabels[VMember.role].toLowerCase()}.`,
+        t('now_has_access_as', {
+          v1: VMember.name || VMember.email,
+          v2: t(VRoleLabels[VMember.role]).toLowerCase(),
+        }),
       )
       form.reset({ email: '', role: VValues.role })
     } catch (VError) {
@@ -78,14 +84,14 @@ function InviteForm({ documentId }: { documentId: string }) {
           render={({ field, fieldState }) => (
             <Field data-invalid={fieldState.invalid} className="min-w-48 flex-1">
               <FieldLabel htmlFor="invite-email" className="sr-only">
-                Email da pessoa
+                {t('persons_email')}
               </FieldLabel>
               <Input
                 {...field}
                 id="invite-email"
                 type="email"
                 autoComplete="off"
-                placeholder="pessoa@empresa.com"
+                placeholder={t('personcompanycom')}
                 aria-invalid={fieldState.invalid}
               />
               <FieldError errors={[fieldState.error]} />
@@ -99,14 +105,14 @@ function InviteForm({ documentId }: { documentId: string }) {
             <RoleSelect
               value={field.value}
               onChange={field.onChange}
-              label="Papel do convite"
+              label={t('invitation_role')}
               className="w-36"
             />
           )}
         />
         <Button type="submit" disabled={form.formState.isSubmitting}>
           {form.formState.isSubmitting && <Spinner />}
-          Convidar
+          {t('invite')}
         </Button>
       </div>
     </form>
@@ -119,6 +125,7 @@ interface IMemberRowProps {
 }
 
 function MemberRow({ documentId, member }: IMemberRowProps) {
+  const { t } = useTranslation()
   const updateMember = FUseUpdateMember(documentId)
   const removeMember = FUseRemoveMember(documentId)
   const VName = member.name || member.email
@@ -127,7 +134,7 @@ function MemberRow({ documentId, member }: IMemberRowProps) {
   async function changeRole(VRole: TShareRole) {
     try {
       await updateMember.mutateAsync({ userId: member.userId, role: VRole })
-      toast.success(`${VName} agora é ${VRoleLabels[VRole].toLowerCase()}.`)
+      toast.success(t('is_now', { v1: VName, v2: t(VRoleLabels[VRole]).toLowerCase() }))
     } catch (VError) {
       toast.error(FMemberErrorMessage(VError))
     }
@@ -136,7 +143,7 @@ function MemberRow({ documentId, member }: IMemberRowProps) {
   async function remove() {
     try {
       await removeMember.mutateAsync(member.userId)
-      toast.success(`${VName} não é mais membro do documento.`)
+      toast.success(t('is_no_longer_a_member_of', { v1: VName }))
     } catch (VError) {
       toast.error(FMemberErrorMessage(VError))
     }
@@ -151,14 +158,14 @@ function MemberRow({ documentId, member }: IMemberRowProps) {
       <RoleSelect
         value={updateMember.isPending ? updateMember.variables.role : member.role}
         onChange={changeRole}
-        label={`Papel de ${VName}`}
+        label={t('role_for', { v1: VName })}
         disabled={VPending}
         className="w-32 sm:w-36"
       />
       <Button
         variant="ghost"
         size="icon-sm"
-        aria-label={`Remover ${VName}`}
+        aria-label={t('remove', { v1: VName })}
         disabled={VPending}
         onClick={remove}
       >

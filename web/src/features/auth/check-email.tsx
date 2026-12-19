@@ -1,5 +1,6 @@
 import { ArrowLeftIcon, MailCheckIcon } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
@@ -22,6 +23,7 @@ interface ICheckEmailProps {
  * every 30 s.
  */
 export function CheckEmail({ title, children, onResend, backLabel, onBack }: ICheckEmailProps) {
+  const { t } = useTranslation()
   const [cooldown, setCooldown] = useState(VResendCooldownSeconds)
   const [isResending, setIsResending] = useState(false)
 
@@ -39,7 +41,7 @@ export function CheckEmail({ title, children, onResend, backLabel, onBack }: ICh
       toast.error(FSignInErrorMessage(error.status))
       return
     }
-    toast.success('Enviamos o email de novo.')
+    toast.success(t('we_sent_the_email_again'))
     setCooldown(VResendCooldownSeconds)
   }
 
@@ -60,7 +62,7 @@ export function CheckEmail({ title, children, onResend, backLabel, onBack }: ICh
           onClick={resend}
         >
           {isResending && <Spinner />}
-          {cooldown > 0 ? `Reenviar em ${cooldown}s` : 'Reenviar email'}
+          {cooldown > 0 ? t('resend_in_s', { v1: cooldown }) : t('resend_email')}
         </Button>
         <Button type="button" variant="ghost" size="lg" className="w-full" onClick={onBack}>
           <ArrowLeftIcon data-icon="inline-start" />

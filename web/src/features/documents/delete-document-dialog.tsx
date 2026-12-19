@@ -1,4 +1,5 @@
 import type { TDocumentResponse } from '@cowrite/contracts'
+import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import {
   AlertDialog,
@@ -24,6 +25,7 @@ interface IDeleteDocumentDialogProps {
 }
 
 export function DeleteDocumentDialog({ document, onClose, onDeleted }: IDeleteDocumentDialogProps) {
+  const { t } = useTranslation()
   const deleteDocument = FUseDeleteDocument()
 
   async function confirm(VEvent: React.MouseEvent) {
@@ -32,7 +34,7 @@ export function DeleteDocumentDialog({ document, onClose, onDeleted }: IDeleteDo
     if (!document) return
     try {
       await deleteDocument.mutateAsync(document.id)
-      toast.success('Documento apagado.')
+      toast.success(t('document_deleted'))
       onClose()
       onDeleted?.()
     } catch (VError) {
@@ -44,20 +46,22 @@ export function DeleteDocumentDialog({ document, onClose, onDeleted }: IDeleteDo
     <AlertDialog open={document !== null} onOpenChange={(VOpen) => !VOpen && onClose()}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Apagar “{FDocumentTitle(document?.title ?? '')}”?</AlertDialogTitle>
+          <AlertDialogTitle>
+            {t('delete_named', { name: FDocumentTitle(document?.title ?? '') })}
+          </AlertDialogTitle>
           <AlertDialogDescription>
-            O documento some para todo mundo e não dá para desfazer.
+            {t('this_deletes_the_document_for_everyone')}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>Cancelar</AlertDialogCancel>
+          <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
           <AlertDialogAction
             variant="destructive"
             onClick={confirm}
             disabled={deleteDocument.isPending}
           >
             {deleteDocument.isPending && <Spinner />}
-            Apagar
+            {t('delete_2')}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

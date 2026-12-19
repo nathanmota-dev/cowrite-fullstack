@@ -2,6 +2,7 @@ import type { TUserDetailResponse, TUserRole } from '@cowrite/contracts'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { ArrowLeftIcon, Trash2Icon, UserXIcon } from 'lucide-react'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -42,6 +43,7 @@ interface IUserPageProps {
  * to themselves shows up disabled, with the reason; the API enforces it.
  */
 export function UserPage({ userId, currentUserId }: IUserPageProps) {
+  const { t } = useTranslation()
   const user = FUseUser(userId)
   // A malformed id in the URL is, for the person, the same as a user that does not exist.
   const VIsMissing =
@@ -55,16 +57,11 @@ export function UserPage({ userId, currentUserId }: IUserPageProps) {
         <Button variant="ghost" size="sm" asChild className="self-start">
           <Link to="/admin/users">
             <ArrowLeftIcon data-icon="inline-start" />
-            Usuários
+            {t('users')}
           </Link>
         </Button>
         {user.isPending ? (
-          <div
-            role="status"
-            aria-busy="true"
-            aria-label="Carregando usuário"
-            className="grid gap-4"
-          >
+          <div role="status" aria-busy="true" aria-label={t('loading_user')} className="grid gap-4">
             <Skeleton className="h-9 w-1/2" />
             <Skeleton className="h-4 w-1/3" />
             <Skeleton className="h-24 w-full" />
@@ -76,16 +73,16 @@ export function UserPage({ userId, currentUserId }: IUserPageProps) {
                 <UserXIcon />
               </EmptyMedia>
               <EmptyTitle>
-                {VIsMissing ? 'Usuário não encontrado' : 'Não foi possível abrir o usuário'}
+                {VIsMissing ? t('user_not_found') : t('could_not_open_the_user')}
               </EmptyTitle>
               <EmptyDescription>
-                {VIsMissing ? 'Ele pode ter sido apagado.' : FUserErrorMessage(user.error)}
+                {VIsMissing ? t('the_user_may_have_been_deleted') : FUserErrorMessage(user.error)}
               </EmptyDescription>
             </EmptyHeader>
             {!VIsMissing && (
               <EmptyContent>
                 <Button variant="outline" onClick={() => user.refetch()}>
-                  Tentar de novo
+                  {t('try_again')}
                 </Button>
               </EmptyContent>
             )}
@@ -99,6 +96,7 @@ export function UserPage({ userId, currentUserId }: IUserPageProps) {
 }
 
 function UserDetails({ user, isSelf }: { user: TUserDetailResponse; isSelf: boolean }) {
+  const { t } = useTranslation()
   const navigate = useNavigate()
   const [deleting, setDeleting] = useState(false)
 
@@ -109,19 +107,20 @@ function UserDetails({ user, isSelf }: { user: TUserDetailResponse; isSelf: bool
           <h1 className="min-w-0 break-words font-heading text-3xl font-semibold tracking-tight">
             {FUserName(user.name)}
           </h1>
-          {isSelf && <Badge variant="outline">Você</Badge>}
-          {user.isAnonymous && <Badge variant="outline">Convidado</Badge>}
+          {isSelf && <Badge variant="outline">{t('you')}</Badge>}
+          {user.isAnonymous && <Badge variant="outline">{t('guest')}</Badge>}
           {!user.isAnonymous && !user.emailVerified && (
-            <Badge variant="outline">Email não confirmado</Badge>
+            <Badge variant="outline">{t('unverified_email')}</Badge>
           )}
         </div>
         <p className="break-words text-sm text-muted-foreground">
-          {!user.isAnonymous && `${user.email} · `}Desde {FFormatDate(user.createdAt)}
+          {!user.isAnonymous && `${user.email} · `}
+          {t('since')} {FFormatDate(user.createdAt)}
         </p>
       </div>
 
       {!user.isAnonymous && (
-        <section aria-label="Dados" className="grid gap-6 rounded-xl border p-4 sm:p-6">
+        <section aria-label={t('details')} className="grid gap-6 rounded-xl border p-4 sm:p-6">
           <UserNameForm user={user} />
           <UserRoleField user={user} isSelf={isSelf} />
         </section>
@@ -130,15 +129,15 @@ function UserDetails({ user, isSelf }: { user: TUserDetailResponse; isSelf: bool
       <UserSessionsSection userId={user.id} isSelf={isSelf} />
 
       <section className="flex flex-col items-start gap-3 rounded-xl border border-destructive/40 p-4 sm:p-6">
-        <h2 className="font-heading text-lg font-semibold">Apagar usuário</h2>
+        <h2 className="font-heading text-lg font-semibold">{t('delete_user')}</h2>
         <p className="text-sm text-muted-foreground">
           {isSelf
-            ? 'Você não pode apagar o seu próprio usuário.'
-            : 'Apaga a conta, as sessões e os documentos da pessoa. Não dá para desfazer.'}
+            ? t('you_cannot_delete_your_own_account')
+            : t('deletes_this_persons_account_sessions_and')}
         </p>
         <Button variant="destructive" disabled={isSelf} onClick={() => setDeleting(true)}>
           <Trash2Icon data-icon="inline-start" />
-          Apagar usuário
+          {t('delete_user')}
         </Button>
       </section>
 
@@ -154,6 +153,7 @@ function UserDetails({ user, isSelf }: { user: TUserDetailResponse; isSelf: bool
 
 /** The global role. A change asks for confirmation, because an admin sees and deletes everyone. */
 function UserRoleField({ user, isSelf }: { user: TUserDetailResponse; isSelf: boolean }) {
+  const { t } = useTranslation()
   const updateUser = FUseUpdateUser(user.id)
   const [pendingRole, setPendingRole] = useState<TUserRole | null>(null)
   const VName = user.name.trim() || user.email
@@ -162,7 +162,7 @@ function UserRoleField({ user, isSelf }: { user: TUserDetailResponse; isSelf: bo
     if (!pendingRole) return
     try {
       await updateUser.mutateAsync({ role: pendingRole })
-      toast.success('Papel alterado.')
+      toast.success(t('role_changed'))
       setPendingRole(null)
     } catch (VError) {
       toast.error(FUserErrorMessage(VError))
@@ -171,7 +171,7 @@ function UserRoleField({ user, isSelf }: { user: TUserDetailResponse; isSelf: bo
 
   return (
     <Field data-disabled={isSelf}>
-      <FieldLabel htmlFor="user-role">Papel</FieldLabel>
+      <FieldLabel htmlFor="user-role">{t('role')}</FieldLabel>
       <Select
         value={user.role}
         disabled={isSelf}
@@ -181,28 +181,30 @@ function UserRoleField({ user, isSelf }: { user: TUserDetailResponse; isSelf: bo
           <SelectValue />
         </SelectTrigger>
         <SelectContent position="popper">
-          <SelectItem value="user">{VUserRoleLabels.user}</SelectItem>
-          <SelectItem value="admin">{VUserRoleLabels.admin}</SelectItem>
+          <SelectItem value="user">{t(VUserRoleLabels.user)}</SelectItem>
+          <SelectItem value="admin">{t(VUserRoleLabels.admin)}</SelectItem>
         </SelectContent>
       </Select>
       <FieldDescription>
         {isSelf
-          ? 'Você não pode mudar o seu próprio papel. Peça a outro administrador.'
-          : 'Administradores veem, editam e apagam todos os usuários.'}
+          ? t('you_cannot_change_your_own_role')
+          : t('administrators_can_view_edit_and_delete')}
       </FieldDescription>
       <ConfirmDialog
         open={pendingRole !== null}
         title={
           pendingRole === 'admin'
-            ? `Tornar ${VName} administrador?`
-            : `Tirar ${VName} da administração?`
+            ? t('make_an_administrator', { v1: VName })
+            : t('remove_administrator_access_for', { v1: VName })
         }
         description={
           pendingRole === 'admin'
-            ? 'A pessoa vai poder ver, editar e apagar todos os usuários, e encerrar sessões.'
-            : 'A pessoa perde o acesso à área de usuários na hora. Os documentos dela não mudam.'
+            ? t('this_person_will_be_able_to')
+            : t('this_person_loses_access_to_user')
         }
-        confirmLabel={pendingRole === 'admin' ? 'Tornar administrador' : 'Tirar da administração'}
+        confirmLabel={
+          pendingRole === 'admin' ? t('make_administrator') : t('remove_administrator_access')
+        }
         pending={updateUser.isPending}
         onConfirm={confirm}
         onClose={() => setPendingRole(null)}

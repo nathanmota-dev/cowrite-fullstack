@@ -1,4 +1,5 @@
 import type { TDocumentResponse } from '@cowrite/contracts'
+import { useTranslation } from 'react-i18next'
 import {
   Dialog,
   DialogContent,
@@ -22,16 +23,15 @@ interface IShareDialogProps {
  * dialog closes, so the URL of a new link is not kept.
  */
 export function ShareDialog({ document, open, onClose }: IShareDialogProps) {
+  const { t } = useTranslation()
   return (
     <Dialog open={open} onOpenChange={(VOpen) => !VOpen && onClose()}>
       <DialogContent className="max-h-[calc(100svh-2rem)] grid-cols-[minmax(0,1fr)] gap-5 overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="pr-8 break-words">
-            Compartilhar “{FDocumentTitle(document.title)}”
+            {t('share_named', { name: FDocumentTitle(document.title) })}
           </DialogTitle>
-          <DialogDescription>
-            Convide quem já tem conta ou crie um link para qualquer pessoa.
-          </DialogDescription>
+          <DialogDescription>{t('invite_someone_with_an_account_or')}</DialogDescription>
         </DialogHeader>
         <ShareMembersSection documentId={document.id} />
         <Separator />

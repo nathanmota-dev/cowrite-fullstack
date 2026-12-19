@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { cn } from '@/lib/utils'
 import type { TConnectionState } from './use-collab'
 
@@ -6,11 +7,6 @@ import type { TConnectionState } from './use-collab'
  * How long a drop must last before showing a connection notice.
  */
 export const VStatusDelayMs = 2_000
-
-const VLabels = {
-  reconnecting: 'Reconectando…',
-  offline: 'Offline',
-}
 
 const VWaiting = 'bg-muted-foreground animate-pulse motion-reduce:animate-none'
 const VDots = {
@@ -40,18 +36,24 @@ interface IConnectionStatusProps {
 
 /** Connection notices, announced by screen readers when they appear. */
 export function ConnectionStatus({ state, editable }: IConnectionStatusProps) {
+  const { t } = useTranslation()
+  const VLabels = {
+    reconnecting: t('reconnecting'),
+    offline: t('offline'),
+  }
+
   const shown = useSteadyState(state)
   return (
     <span
       role="status"
-      aria-label="Conexão"
+      aria-label={t('connection')}
       className="inline-flex items-center gap-1.5 text-sm text-muted-foreground empty:sr-only"
     >
       {(shown === 'reconnecting' || shown === 'offline') && (
         <>
           <span aria-hidden className={cn('size-2 shrink-0 rounded-full', VDots[shown])} />
           {shown === 'offline' && editable
-            ? 'Offline · suas edições serão enviadas quando a conexão voltar'
+            ? t('offline_your_edits_will_sync_when')
             : VLabels[shown]}
         </>
       )}
