@@ -7,13 +7,14 @@ import { WebSocket } from 'ws'
  */
 export interface ICollabConnection {
   connectionId: string
+  sessionId: string
   userId: string
   name: string
   isAnonymous: boolean
   role: TDocumentRole
   /** Share link used to enter, to resolve the role again. Never log it. */
   linkToken?: string
-  socket: Pick<WebSocket, 'readyState' | 'send'>
+  socket: Pick<WebSocket, 'readyState' | 'send' | 'close'>
 }
 
 interface IPerson {
@@ -27,6 +28,29 @@ interface IPerson {
 export class CRoom {
   /** By user id, in order of arrival. A person keeps the place while a tab is open. */
   private readonly VPeople = new Map<string, IPerson>()
+
+  VOpening = Promise.resolve()
+  private readonly VRemote = new Map<string, { users: TPresenceUser[]; seen: number }>()
+
+  MLocal() {
+    return [...this.VPeople.values()].map((VPerson) => VPerson.user)
+  }
+
+  MConnections() {
+    return [...this.VPeople.values()].flatMap((VPerson) => [...VPerson.connections])
+  }
+
+  MReceive(VId: string, VUsers: TPresenceUser[]) {
+    const VPrevious = this.VRemote.get(VId)?.users ?? []
+    if (VUsers.length) this.VRemote.set(VId, { users: VUsers, seen: Date.now() })
+    else this.VRemote.delete(VId)
+    if (JSON.stringify(VPrevious) !== JSON.stringify(VUsers))
+      this.MBroadcast(this.MPresenceMessage())
+  }
+
+  MExpire(VCutoff: number) {
+    for (const [VId, VEntry] of this.VRemote) if (VEntry.seen <= VCutoff) this.MReceive(VId, [])
+  }
 
   MIsEmpty(): boolean {
     return this.VPeople.size === 0
@@ -64,7 +88,12 @@ export class CRoom {
   }
 
   private MPresenceMessage(): TCollabServerMessage {
-    return { type: 'presence', users: [...this.VPeople.values()].map((VPerson) => VPerson.user) }
+    const VUsers = new Map(this.MLocal().map((VUser) => [VUser.userId, VUser]))
+    for (const VEntry of this.VRemote.values()) {
+      for (const VUser of VEntry.users)
+        if (!VUsers.has(VUser.userId)) VUsers.set(VUser.userId, VUser)
+    }
+    return { type: 'presence', users: [...VUsers.values()] }
   }
 
   private MBroadcast(VMessage: TCollabServerMessage): void {

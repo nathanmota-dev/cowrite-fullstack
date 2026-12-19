@@ -128,7 +128,7 @@ Rotas da tag `Sharing` no Scalar. Só o dono compartilha; papéis concedidos: `e
 - **Entrar por link:** `/docs/<id>?link=<token>`. O front repassa o `link` nas chamadas do documento. Sem sessão, entra como convidado e vê uma faixa com o nome e "Criar conta".
 - **"Compartilhados comigo" = convites:** abrir um documento por link não o coloca na lista.
 - **Tela:** o diálogo "Compartilhar", na página do documento, convida, troca papéis, remove, cria e revoga links. A URL de um link novo some quando o diálogo fecha.
-- **Aviso de mudança:** toda mudança de membro, revogação de link e exclusão do documento chama `FNotifyPermissionChanged` (`server/api/src/documents/permission-events.ts`). Ainda não faz nada: a colaboração troca o miolo para publicar `perm:<docId>` no Redis.
+- **Aviso de mudança:** toda mudança de membro, revogação de link e exclusão do documento chama `FNotifyPermissionChanged` (`server/api/src/documents/permission-events.ts`). Revalida as conexões locais e publica `perm:<docId>` no Redis.
 
 ### Papel global do usuário
 
@@ -167,11 +167,11 @@ Vale o maior papel que se aplicar:
 ### Onde a regra é aplicada
 
 - API: o `preHandler` `FRequireDocumentRole(<papel mínimo>)` (`server/api/src/documents/document-access.ts`) roda depois do `FRequireSession`, resolve o papel com `FResolveDocumentRole` (dono, membro e link numa consulta só; o token vem de `?link=`) e cada rota declara o mínimo exigido. Nenhum handler checa `owner_id` por conta própria. Quem não tem papel nenhum recebe `404 DocumentNotFound`, para não revelar que o documento existe; quem tem papel abaixo do mínimo recebe `403 Forbidden`.
-- Colaboração: o papel é resolvido no upgrade HTTP do WebSocket (`server/api/src/collab/collab-upgrade.ts`) e fica preso à conexão. O upgrade não passa pelas rotas nem pelos `preHandler`s do Fastify, então origem, sessão e papel são checados ali. **A partir da #9 e da #10:** updates vindos de `viewer` ou `commenter` são descartados no servidor e a conexão recebe um aviso. Se a permissão for revogada, a API publica `perm:<docId>` no Redis e o servidor de colaboração derruba ou rebaixa as conexões afetadas.
+- Colaboração: o papel é resolvido no upgrade HTTP do WebSocket (`server/api/src/collab/collab-upgrade.ts`) e é revalidado enquanto a conexão estiver aberta. O upgrade não passa pelas rotas nem pelos `preHandler`s do Fastify, então origem, sessão e papel são checados ali. **A partir da #10:** updates vindos de `viewer` ou `commenter` são descartados no servidor e a conexão recebe um aviso. Se a permissão for revogada, a API publica `perm:<docId>` no Redis e o servidor de colaboração derruba ou rebaixa as conexões afetadas.
 
 ## Colaboração em tempo real
 
-**O que já existe (#3):** o WebSocket por documento, as salas em memória, quem está online, o heartbeat e a reconexão, descritos em "Conexão e presença". O texto continua por REST. As seções seguintes descrevem o desenho completo, que chega com Redis (#9), Yjs (#10) e presença no editor (#11).
+**O que já existe (#3 e #9):** o WebSocket por documento, as salas em memória sincronizadas pelo Redis, as permissões ao vivo, quem está online, o heartbeat e a reconexão, descritos em "Conexão e presença". O texto continua por REST. As seções seguintes descrevem o desenho completo, que chega com Yjs (#10) e presença no editor (#11).
 
 ### Conexão e presença
 
@@ -189,12 +189,12 @@ O servidor fica em `server/api/src/collab/`, no mesmo servidor HTTP da API, sobr
 | `500`, `503` | Erro inesperado; instância encerrando |
 
 - **Mensagens:** frame de texto é JSON de controle, validado com `VCollabServerMessageSchema` (`contracts`); frame binário fica reservado para o Yjs. O servidor manda `{ type: 'presence', users: [{ userId, name, isAnonymous }] }`, sempre com a lista completa, e `{ type: 'heartbeat' }`. O cliente não manda nada: o que chegar é ignorado, e acima de 64 KiB a conexão fecha (`1009`).
-- **Presença:** nome e id vêm da sessão, nunca do cliente, e o email não é enviado. Todo papel aparece, inclusive convidado. Uma pessoa com várias abas aparece uma vez e só sai ao fechar a última. A lista é de uma instância só até a #9.
+- **Presença:** nome e id vêm da sessão, nunca do cliente, e o email não é enviado. Todo papel aparece, inclusive convidado. Uma pessoa com várias abas aparece uma vez e só sai ao fechar a última. A lista reúne todas as instâncias.
 - **Heartbeat:** a cada 25 s, o servidor manda um `ping` do protocolo e a mensagem `heartbeat` (o JavaScript do navegador não enxerga o `ping`). Quem não respondeu ao `ping` anterior é desconectado.
 - **Reconexão:** o cliente espera 1 s, 2 s, 4 s… até 30 s, com metade da espera aleatória, e tenta na hora quando o navegador volta a ficar online. Sem nenhuma mensagem por 60 s, considera a conexão morta. O navegador esconde o motivo de uma recusa, então, quando uma tentativa falha sem abrir, o cliente consulta `GET /documents/:documentId`: sem acesso, para de tentar e a página mostra o estado de erro; qualquer outra falha, continua tentando.
 - **Encerramento:** no `preClose` do Fastify, a API fecha as conexões com `1001` e corta em 5 s quem não responder. No `onClose` seria tarde: ele só roda depois que o servidor HTTP fecha, e um socket aberto impede isso.
 - **Tela:** avatares no header do documento, a própria pessoa primeiro ("Você"), até 5 (2 em telas estreitas) e "+N", com o nome numa dica. Enquanto o socket está caído os avatares somem, porque a lista antiga poderia mostrar quem já saiu; a edição e o salvamento por REST continuam.
-- **Limite até a #9:** quem perde o acesso com o documento aberto continua na presença até reconectar; as rotas REST já barram a leitura e a edição.
+- **Permissões ao vivo:** ao entrar e ao mudar o papel, o cliente recebe `{ type: 'role', role }` e atualiza a edição. Cada aviso em `perm:<id>` faz a API consultar o papel efetivo de cada conexão, incluindo o link original. A cada 60 s a API revalida sessão e papel mesmo sem aviso. Se o banco falhar, tenta de novo no próximo ciclo. Sessão inválida ou perda de acesso fecha com `4403`, remove o editor e impede a reconexão.
 
 ### Desenho completo
 
@@ -269,7 +269,9 @@ O documento fica em dois lugares: as edições recentes num log no Postgres, gra
 
 ## Escala horizontal
 
-Qualquer instância pode atender qualquer documento. As instâncias se enxergam por canais Redis por documento: `doc:<id>:sync` e `doc:<id>:awareness`.
+Qualquer instância pode atender qualquer documento. Cada API usa `REDIS_URL` (obrigatória), com conexões separadas de publicação e assinatura. Os canais atuais são `doc:<id>:presence` e `perm:<id>`. Os canais `doc:<id>:sync` e `doc:<id>:awareness` chegam com Yjs e cursores.
+
+Cada instância ignora o próprio UUID. Ao abrir uma sala ou reconectar, assina, anuncia a lista local e solicita as demais. Repete o anúncio a cada mudança e a cada 25 s. A última saída anuncia lista vazia e cancela a assinatura. Listas remotas sem anúncio por 60 s expiram. Sem Redis, REST e salas locais continuam funcionando.
 
 - Uma instância assina o canal quando abre a sala e cancela quando a descarrega. O Redis só entrega mensagens a quem tem clientes naquele documento.
 - Cada mensagem publicada leva o id da instância de origem, para ela ignorar o próprio eco.
@@ -331,7 +333,7 @@ Cada fase tem uma issue no GitHub que serve de plano de implementação; cada um
 | Usuários | Área do admin: listar, editar, apagar usuários e revogar sessões | — | Concluída |
 | WebSocket puro | `/collab/:documentId` com `ws`, salas em memória, quem está online, heartbeat e reconexão; o texto continua por REST | #3 | Concluída |
 | Quality gate e performance (CI) | Coverage (Vitest), Biome, duplicação, tamanho de arquivo e função e microbenchmarks por camada; baseline promovido na main e comentário único no PR | — | Concluída |
-| Redis | Pub/sub entre instâncias e permissões ao vivo (`perm:<docId>`) | #9 | A fazer |
+| Redis | Pub/sub entre instâncias e permissões ao vivo (`perm:<docId>`) | #9 | Concluída |
 | Yjs | Edição simultânea e log de updates no Postgres; migra `document_contents` para Yjs | #10 | Depois da #9 |
 | Presença no editor | Cursores, seleções, estado da conexão e rate limit por conexão | #11 | Depois da #10 |
 | Snapshots e versões | R2, compactação (BullMQ/worker) e histórico de versões | — | Depois da colaboração |
@@ -357,7 +359,7 @@ Cada decisão em aberto tem uma recomendação, para ser confirmada ou contestad
 | 11  | Auth no API Gateway              | Gateway gerenciado (AWS API Gateway, Kong) ou hook na API                 | Decidido: hook do Fastify na API. O Heroku não tem gateway gerenciado, e um gateway não conhece a permissão de cada documento |
 | 12  | Métodos de login                 | Email e senha, magic link, OAuth                                          | Decidido: email e senha (com confirmação obrigatória e reset) e magic link, com emails pelo Resend. OAuth fica fora do MVP |
 | 13  | Papel global do usuário          | Só papéis por documento, ou também `user`/`admin`                         | Decidido: `role` `user`/`admin` no usuário, para um admin ver e revogar sessões na fase de usuários |
-| 14  | Rate limit do login              | Memória, banco ou Redis                                                   | Em aberto. O padrão do Better Auth guarda na memória de cada instância, o que não vale atrás do load balancer. Recomendado: Redis quando ele entrar no compose |
+| 14  | Rate limit do login              | Memória, banco ou Redis                                                   | Em aberto. O padrão do Better Auth guarda na memória de cada instância, o que não vale atrás do load balancer. Redis já está disponível no Compose desde a #9. A migração do limite segue pendente |
 | 15  | Convite para email sem conta     | Só contas existentes, ou convite pendente + email                         | Decidido: só contas existentes (`404 UserNotFound`); para quem não tem conta, o dono manda um link. Aceito que o dono descubra se um email tem conta |
 | 16  | Exibição do link de compartilhamento | Token só com hash (mostrado uma vez) ou cifrado (sempre copiável)     | Decidido: só o hash. A URL aparece uma vez, ao criar; quem perder cria outro link |
 | 17  | Administração de usuários        | Plugin `admin` do Better Auth ou rotas próprias                           | Decidido: rotas próprias, usando o adapter do Better Auth para as sessões. O plugin expõe também banir, trocar senha e entrar como outro usuário, devolve o token das sessões e pede colunas novas |

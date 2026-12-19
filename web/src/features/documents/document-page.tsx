@@ -49,12 +49,14 @@ export function DocumentPage({ documentId, userId, linkToken, guest }: IDocument
 
   // A refetch that fails for another reason, such as the API restarting, keeps the document on
   // screen: an error in its place would take the editor away with what was not saved yet.
-  const document = FIsAccessError(query.error) ? undefined : query.data
-  const { users } = FUseCollab({ documentId, linkToken, enabled: document !== undefined })
+  const { users, revoked, maySave } = FUseCollab({
+    documentId,
+    linkToken,
+    enabled: !!query.data && !FIsAccessError(query.error),
+  })
+  const document = revoked || FIsAccessError(query.error) ? undefined : query.data
 
   const VIsOwner = document ? FHasMinRole(document.role, 'owner') : false
-
-  const VIsMissing = query.error instanceof CApiError && query.error.VCode === 'DocumentNotFound'
 
   return (
     <div className="flex min-h-svh flex-col">
@@ -96,30 +98,12 @@ export function DocumentPage({ documentId, userId, linkToken, guest }: IDocument
             <Skeleton className="h-4 w-5/6" />
           </div>
         ) : !document ? (
-          <Empty className="flex-none border py-12">
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <FileQuestionIcon />
-              </EmptyMedia>
-              <EmptyTitle>
-                {VIsMissing ? 'Documento não encontrado' : 'Não foi possível abrir o documento'}
-              </EmptyTitle>
-              <EmptyDescription>
-                {linkToken && VIsMissing
-                  ? 'O link pode ter expirado ou sido revogado. Peça um novo para quem compartilhou.'
-                  : FDocumentErrorMessage(query.error)}
-              </EmptyDescription>
-            </EmptyHeader>
-            <EmptyContent>
-              <Button variant="outline" asChild>
-                {guest ? (
-                  <Link to="/auth/login">Entrar com uma conta</Link>
-                ) : (
-                  <Link to="/home">Voltar para meus documentos</Link>
-                )}
-              </Button>
-            </EmptyContent>
-          </Empty>
+          <DocumentUnavailable
+            error={query.error}
+            revoked={revoked}
+            guest={guest}
+            linkToken={linkToken}
+          />
         ) : (
           <>
             <div className="grid justify-items-start gap-3 *:first:w-full">
@@ -133,6 +117,7 @@ export function DocumentPage({ documentId, userId, linkToken, guest }: IDocument
               <RoleBadge role={document.role} />
             </div>
             <DocumentEditor
+              maySave={maySave}
               documentId={documentId}
               linkToken={linkToken}
               editable={FHasMinRole(document.role, 'editor')}
@@ -149,5 +134,47 @@ export function DocumentPage({ documentId, userId, linkToken, guest }: IDocument
         onDeleted={() => navigate({ to: '/home' })}
       />
     </div>
+  )
+}
+
+function DocumentUnavailable({
+  error,
+  revoked,
+  guest,
+  linkToken,
+}: Pick<IDocumentPageProps, 'guest' | 'linkToken'> & { error: unknown; revoked: boolean }) {
+  const VIsMissing = error instanceof CApiError && error.VCode === 'DocumentNotFound'
+
+  return (
+    <Empty className="flex-none border py-12">
+      <EmptyHeader>
+        <EmptyMedia variant="icon">
+          <FileQuestionIcon />
+        </EmptyMedia>
+        <EmptyTitle>
+          {revoked
+            ? 'Seu acesso a este documento foi removido'
+            : VIsMissing
+              ? 'Documento não encontrado'
+              : 'Não foi possível abrir o documento'}
+        </EmptyTitle>
+        {!revoked && (
+          <EmptyDescription>
+            {linkToken && VIsMissing
+              ? 'O link pode ter expirado ou sido revogado. Peça um novo para quem compartilhou.'
+              : FDocumentErrorMessage(error)}
+          </EmptyDescription>
+        )}
+      </EmptyHeader>
+      <EmptyContent>
+        <Button variant="outline" asChild>
+          {guest ? (
+            <Link to="/auth/login">Entrar com uma conta</Link>
+          ) : (
+            <Link to="/home">Voltar para meus documentos</Link>
+          )}
+        </Button>
+      </EmptyContent>
+    </Empty>
   )
 }

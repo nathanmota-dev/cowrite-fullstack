@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { VDocumentRoleSchema } from '../enums/document-role'
+export const VCollabCloseCodes = { AccessRevoked: 4403 } as const
 
 /**
  * A person with the document open. Built from the session on the server; never has the email.
@@ -18,6 +20,7 @@ export type TPresenceUser = z.infer<typeof VPresenceUserSchema>
  * frames are reserved for Yjs.
  */
 export const VCollabServerMessageSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('role'), role: VDocumentRoleSchema }),
   z.object({
     type: z.literal('presence'),
     users: z

@@ -21,6 +21,7 @@ const VRefusalStatus = {
 export type TCollabRefusal = keyof typeof VRefusalStatus
 
 export interface ICollabIdentity {
+  sessionId: string
   documentId: string
   userId: string
   name: string
@@ -61,6 +62,7 @@ export async function FAuthorizeUpgrade(VRequest: IncomingMessage): Promise<TUpg
 
   return {
     identity: {
+      sessionId: VSession.session.id,
       // The stored id, not the one in the URL: `ABC…` and `abc…` are the same document and must
       // share the room.
       documentId: VAccess.document.id,

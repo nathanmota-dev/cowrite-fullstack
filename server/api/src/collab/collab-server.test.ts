@@ -1,12 +1,15 @@
 import { once } from 'node:events'
-import { connect } from 'node:net'
+import { connect, createServer, type Socket } from 'node:net'
 import type { TCreatedShareLinkResponse, TDocumentResponse, TShareRole } from '@cowrite/contracts'
 import { eq } from 'drizzle-orm'
+import { Redis } from 'ioredis'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FBuildApp } from '../app'
 import { VAuth } from '../auth/auth'
+import { VEnv } from '../config/env'
 import { VDb } from '../db'
-import { VShareLinks, VUser } from '../db/schema'
+import { VSession, VShareLinks, VUser } from '../db/schema'
+import * as VAccess from '../documents/document-access'
 import { FCreateGuest, FCreateSignedInUser, FPostJson, VWebOrigin } from '../test/auth-helpers'
 import {
   FConnect,
@@ -81,6 +84,171 @@ describe('collab server', () => {
     return VClient
   }
 
+  describe('distributed rooms', () => {
+    const VOther = FBuildApp({ logger: false })
+    const VRedis = new Redis(VEnv.REDIS_URL, { lazyConnect: true })
+    let VOtherUrl: string
+    beforeAll(async () => {
+      await VRedis.connect()
+      VOtherUrl = await FListen(VOther)
+    })
+    afterAll(async () => {
+      VRedis.disconnect()
+      await VOther.close()
+    })
+    async function FRemote(VCookie: string, VToken?: string) {
+      return FOpen(`${VOtherUrl}/collab/${VDocument.id}`, { cookie: VCookie, linkToken: VToken })
+    }
+    async function FDelete(VPath: string) {
+      const VResult = await VApp.inject({
+        method: 'DELETE',
+        url: `/documents/${VDocument.id}${VPath}`,
+        headers: { cookie: VAna.cookie },
+      })
+      expect(VResult.statusCode).toBeLessThan(300)
+    }
+    it('discovers existing peers, merges tabs and removes departing peers', async () => {
+      await FInviteBia('viewer')
+      const VA = await FOpen(VDocumentUrl, { cookie: VAna.cookie })
+      const VB = await FRemote(VBia.cookie)
+      await FWaitForPresence(VA, [VAna.userId, VBia.userId])
+      await FWaitForPresence(VB, [VBia.userId, VAna.userId])
+      const VTab = await FRemote(VAna.cookie)
+      await FWaitForPresence(VTab, [VBia.userId, VAna.userId])
+      VB.socket.close()
+      await FWaitForPresence(VA, [VAna.userId])
+    })
+    it('delivers role changes and removals across apps', async () => {
+      await FInviteBia('viewer')
+      const VB = await FRemote(VBia.cookie)
+      await FWaitForPresence(VB, [VBia.userId])
+      await FInviteBia('editor')
+      await vi.waitFor(() => expect(VB.messages).toContainEqual({ type: 'role', role: 'editor' }))
+      await FDelete(`/members/${VBia.userId}`)
+      expect(await VB.closed).toBe(4403)
+    })
+    it('revokes a link but retains membership until deletion', async () => {
+      await FInviteBia('viewer')
+      const VLink = (
+        await FPostJson(
+          VApp,
+          `/documents/${VDocument.id}/share-links`,
+          { role: 'editor' },
+          VAna.cookie,
+        )
+      ).json<TCreatedShareLinkResponse>()
+      const VGuest = await FCreateGuest(VApp)
+      const VB = await FRemote(VBia.cookie, VLink.token)
+      const VG = await FRemote(VGuest.cookie, VLink.token)
+      await FDelete(`/share-links/${VLink.id}`)
+      expect(await VG.closed).toBe(4403)
+      await vi.waitFor(() => expect(VB.messages).toContainEqual({ type: 'role', role: 'viewer' }))
+      await FDelete('')
+      expect(await VB.closed).toBe(4403)
+    })
+    it('unsubscribes after rapid churn', async () => {
+      const VChannel = `doc:${VDocument.id}:presence`
+      for (let VIndex = 0; VIndex < 5; VIndex++) {
+        const VA = await FRemote(VAna.cookie)
+        VA.socket.close()
+        await VA.closed
+      }
+      await vi.waitFor(async () =>
+        expect(await VRedis.pubsub('NUMSUB', VChannel, `perm:${VDocument.id}`)).toEqual([
+          VChannel,
+          0,
+          `perm:${VDocument.id}`,
+          0,
+        ]),
+      )
+    })
+    it('drops invalid announcements and ages out a silent instance', async () => {
+      const VShort = FBuildApp({ logger: false }, { presenceTtlMs: 250 })
+      try {
+        const VA = await FOpen(`${await FListen(VShort)}/collab/${VDocument.id}`, {
+          cookie: VAna.cookie,
+        })
+        const VChannel = `doc:${VDocument.id}:presence`
+        await vi.waitFor(async () => expect(await VRedis.publish(VChannel, '{')).toBe(1))
+        const VMessage = {
+          type: 'presence',
+          instanceId: VMissingId,
+          users: [{ userId: VBia.userId, name: 'Bia', isAnonymous: false }],
+        }
+        await VRedis.publish(VChannel, JSON.stringify({ ...VMessage, users: [{}] }))
+        await VRedis.publish(VChannel, JSON.stringify(VMessage))
+        await FWaitForPresence(VA, [VAna.userId, VBia.userId])
+        await FWaitForPresence(VA, [VAna.userId])
+      } finally {
+        await VShort.close()
+      }
+    })
+    it('rechecks a revoked session and expired link after a transient failure', async () => {
+      const VShort = FBuildApp({ logger: false }, { revalidateMs: 100 })
+      try {
+        const VUrl = `${await FListen(VShort)}/collab/${VDocument.id}`
+        const VLink = await FCreateLink()
+        const VA = await FOpen(VUrl, { cookie: VAna.cookie })
+        const VB = await FOpen(VUrl, { cookie: VBia.cookie, linkToken: VLink.token })
+        const VSpy = vi.spyOn(VAccess, 'FResolveDocumentRole').mockRejectedValueOnce(new Error())
+        await vi.waitFor(() => expect(VSpy.mock.calls.length).toBeGreaterThan(2))
+        expect(VA.socket.readyState).toBe(1)
+        expect(VB.socket.readyState).toBe(1)
+        await VDb.delete(VSession).where(eq(VSession.userId, VAna.userId))
+        await VDb.update(VShareLinks)
+          .set({ expiresAt: new Date(0) })
+          .where(eq(VShareLinks.id, VLink.id))
+        expect(await Promise.all([VA.closed, VB.closed])).toEqual([4403, 4403])
+      } finally {
+        await VShort.close()
+      }
+    })
+    it('keeps local rooms and invites working while Redis is unreachable and recovers', async () => {
+      let VOffline = true
+      const VProxy = createServer((VSocket: Socket) => {
+        if (VOffline) {
+          VSocket.destroy()
+          return
+        }
+        const VTarget = connect(Number(new URL(VEnv.REDIS_URL).port), '127.0.0.1')
+        VSocket.on('close', () => VTarget.destroy())
+        VSocket.on('error', () => VTarget.destroy())
+        VTarget.on('error', () => VSocket.destroy())
+        VSocket.pipe(VTarget).pipe(VSocket)
+      })
+      VProxy.listen(0, '127.0.0.1')
+      await once(VProxy, 'listening')
+      const VAddress = VProxy.address()
+      if (!VAddress || typeof VAddress === 'string') throw new Error()
+      const VLocal = FBuildApp(
+        { logger: false },
+        { redisUrl: `redis://127.0.0.1:${VAddress.port}` },
+      )
+      try {
+        const VA = await FOpen(`${await FListen(VLocal)}/collab/${VDocument.id}`, {
+          cookie: VAna.cookie,
+        })
+        await FWaitForPresence(VA, [VAna.userId])
+        expect(
+          (
+            await FPostJson(
+              VLocal,
+              `/documents/${VDocument.id}/members`,
+              { email: 'bia@example.com', role: 'viewer' },
+              VAna.cookie,
+            )
+          ).statusCode,
+        ).toBeLessThan(300)
+        const VB = await FRemote(VBia.cookie)
+        VOffline = false
+        await FWaitForPresence(VA, [VAna.userId, VBia.userId])
+        await FWaitForPresence(VB, [VBia.userId, VAna.userId])
+      } finally {
+        await VLocal.close()
+        VProxy.close()
+      }
+    })
+  })
   describe('upgrade', () => {
     it('refuses without a session', async () => {
       expect(await FRefusedStatus(VDocumentUrl)).toBe(401)
