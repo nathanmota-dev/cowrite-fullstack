@@ -108,6 +108,14 @@ describe('performance', () => {
 })
 
 describe('baseline promotion', () => {
+  it('starts Redis for the backend coverage tests', () => {
+    const source = read('promote-quality-baseline.yml')
+    assert.match(
+      source,
+      /^ {6}redis:\n {8}image: redis:[^\n]+\n {8}ports: \["6379:6379"\]\n {8}options: --health-cmd "redis-cli ping"/m,
+    )
+  })
+
   it('runs after merges to main and never on its own commit', () => {
     const source = read('promote-quality-baseline.yml')
     assert.match(source, /on:\n {2}push:\n {4}branches: \[main\]/)

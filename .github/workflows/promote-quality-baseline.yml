@@ -27,8 +27,12 @@ jobs:
     timeout-minutes: 25
     permissions:
       contents: write
-    # The API tests run against a real Postgres, as in Backend CI.
+    # Match the API test services in Backend CI.
     services:
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
       postgres:
         image: postgres:17-alpine
         env:
