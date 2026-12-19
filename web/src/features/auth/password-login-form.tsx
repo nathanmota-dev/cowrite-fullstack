@@ -5,11 +5,11 @@ import { Controller, useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field'
-import { Input } from '@/components/ui/input'
 import { Spinner } from '@/components/ui/spinner'
 import { VAuthClient } from '@/lib/auth-client'
 import { FAfterSignInUrl, VAfterSignInPath } from './after-sign-in'
 import { FSignInErrorMessage } from './auth-error'
+import { LoginEmailField } from './login-email-field'
 import { PasswordInput } from './password-input'
 
 interface IPasswordLoginFormProps {
@@ -43,23 +43,12 @@ export function PasswordLoginForm({ defaultEmail, onEmailChange }: IPasswordLogi
           name="email"
           control={form.control}
           render={({ field, fieldState }) => (
-            <Field data-invalid={fieldState.invalid}>
-              <FieldLabel htmlFor="login-email">Email</FieldLabel>
-              <Input
-                {...field}
-                id="login-email"
-                type="email"
-                autoComplete="email"
-                placeholder="voce@empresa.com"
-                aria-invalid={fieldState.invalid}
-                className="h-9"
-                onChange={(VEvent) => {
-                  field.onChange(VEvent)
-                  onEmailChange(VEvent.target.value)
-                }}
-              />
-              <FieldError errors={[fieldState.error]} />
-            </Field>
+            <LoginEmailField
+              id="login-email"
+              field={field}
+              fieldState={fieldState}
+              onEmailChange={onEmailChange}
+            />
           )}
         />
         <Controller
