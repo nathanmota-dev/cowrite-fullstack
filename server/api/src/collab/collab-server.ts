@@ -14,8 +14,7 @@ import { VPermissionContext } from './permission-context'
 import { FSendMessage, type ICollabConnection } from './room'
 import { CRoomRegistry } from './room-registry'
 
-/** The client has nothing to send yet, so anything bigger is abuse. */
-export const VCollabMaxPayloadBytes = 64 * 1024
+export const VCollabMaxPayloadBytes = 1024 * 1024
 
 /** Close code "going away": the instance is stopping and the client should reconnect. */
 const VGoingAwayCode = 1001
@@ -33,8 +32,7 @@ export interface ICollabOptions {
 
 /**
  * Collaboration server: one WebSocket per open document at `/collab/:documentId`, on the same
- * HTTP server as the API. Today it only tells who is in the document; what the client sends is
- * ignored.
+ * HTTP server as the API.
  */
 async function FCollabPlugin(VApp: FastifyInstance, VOptions: ICollabOptions) {
   const VHeartbeatIntervalMs = VOptions.heartbeatIntervalMs ?? 25_000
@@ -144,7 +142,6 @@ function FOpenConnection(
     role: VConnection.role,
   }
 
-  // There is no `message` listener on purpose: `ws` reads and discards what arrives.
   VSocket.on('error', (VError) => {
     VApp.log.warn({ ...VLogFields, err: VError }, 'collab connection error')
   })
@@ -158,5 +155,17 @@ function FOpenConnection(
   FAdjustCollabConnections(1)
   VApp.log.info(VLogFields, 'collab connection opened')
   FSendMessage(VConnection, { type: 'role', role: VConnection.role })
-  VRooms.MJoin(VDocumentId, VConnection)
+  const VRoom = VRooms.MJoin(VDocumentId, VConnection)
+  VSocket.pause()
+  VSocket.on('message', (VData, VBinary) => {
+    if (!VBinary || VSocket.readyState !== 1) return
+    try {
+      if (!Buffer.isBuffer(VData)) throw new Error('Invalid binary frame')
+      const VReply = VRoom.MRead(VData, VConnection)
+      if (VReply) VSocket.send(VReply)
+    } catch {
+      VSocket.close(1007)
+    }
+  })
+  void VRoom.VOpening.then(() => VSocket.resume())
 }

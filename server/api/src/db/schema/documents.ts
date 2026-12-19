@@ -1,9 +1,19 @@
 import { relations } from 'drizzle-orm'
-import { index, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core'
+import {
+  bigserial,
+  customType,
+  index,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uuid,
+} from 'drizzle-orm/pg-core'
 import { VUser } from './auth'
 
 /**
- * Documents. The content lives in `document_contents`; the title stays here so a list does not
+ * Documents. The content lives in `doc_updates`; the title stays here so a list does not
  * load any content. An empty title means untitled.
  */
 export const VDocuments = pgTable(
@@ -47,4 +57,17 @@ export const VDocumentContents = pgTable('document_contents', {
     .$onUpdate(() => new Date()),
 })
 
-export type TDocumentContentRow = typeof VDocumentContents.$inferSelect
+const VBytea = customType<{ data: Buffer }>({ dataType: () => 'bytea' })
+
+export const VDocUpdates = pgTable(
+  'doc_updates',
+  {
+    documentId: uuid('document_id')
+      .notNull()
+      .references(() => VDocuments.id, { onDelete: 'cascade' }),
+    seq: bigserial('seq', { mode: 'bigint' }).notNull(),
+    update: VBytea('update').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (VTable) => [primaryKey({ columns: [VTable.documentId, VTable.seq] })],
+)

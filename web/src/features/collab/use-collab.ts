@@ -1,12 +1,15 @@
 import type { TDocumentResponse, TPresenceUser } from '@cowrite/contracts'
+import { FHasMinRole } from '@cowrite/contracts'
 import { type QueryClient, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import type { Doc } from 'yjs'
 import { VDocumentKeys } from '@/features/documents/document-queries'
 import { FGetDocument } from '@/features/documents/documents-api'
 import { FIsAccessError } from '@/features/documents/documents-error'
 import { VRoleLabels } from '@/features/sharing/share-roles'
 import { CCollabSocket } from './collab-socket'
+import { FSync } from './sync'
 
 interface IUseCollabOptions {
   documentId: string
@@ -25,21 +28,55 @@ export function FUseCollab({
   enabled: VEnabled,
 }: IUseCollabOptions) {
   const VQueryClient = useQueryClient()
-  const VMaySave = useRef(true)
+  const [VDoc, FSetDoc] = useState<Doc>()
+  const [VFailed, FSetFailed] = useState(false)
+  const [VConnected, FSetConnected] = useState(false)
+  const VRetry = useRef<() => void>(() => {})
+
   const [VRevoked, FSetRevoked] = useState(false)
   const [VUsers, FSetUsers] = useState<TPresenceUser[]>([])
 
   useEffect(() => {
     if (!VEnabled || VRevoked) return
 
-    const VSocket = new CCollabSocket({
+    let VEditable = false
+    let VDirty = false
+    const FSend = (VFrame: Uint8Array, VLocalEdit = false) => {
+      if (VLocalEdit) {
+        if (!VEditable) return
+        VDirty = true
+      }
+      VSocket.MSend(VFrame)
+    }
+    let VSync = FSync(FSend)
+    FSetFailed(false)
+    FSetDoc(undefined)
+    let VTimer = setTimeout(() => FSetFailed(true), 10000)
+    const VSocket: CCollabSocket = new CCollabSocket({
+      onBinary: (VFrame) => {
+        if (VSync.receive(VFrame, VEditable)) {
+          clearTimeout(VTimer)
+          FSetFailed(false)
+          FSetDoc(VSync.doc)
+          FSetConnected(true)
+        }
+      },
       documentId: VDocumentId,
       linkToken: VLinkToken,
       onRevoked: () => {
-        VMaySave.current = false
         FSetRevoked(true)
       },
       onRole: (VRole) => {
+        const VNext = FHasMinRole(VRole, 'editor')
+        if (VEditable && !VNext) {
+          VSync.doc.destroy()
+          VSync = FSync(FSend)
+          FSetDoc(undefined)
+          clearTimeout(VTimer)
+          VTimer = setTimeout(() => FSetFailed(true), 10000)
+          VSync.start()
+        }
+        VEditable = VNext
         const VKey = VDocumentKeys.detail(VDocumentId, VLinkToken)
         const VCurrent = VQueryClient.getQueryData<TDocumentResponse>(VKey)
         if (!VCurrent || VCurrent.role === VRole) return
@@ -49,15 +86,34 @@ export function FUseCollab({
       },
       onPresence: FSetUsers,
       onStatus: (VStatus) => {
-        if (VStatus !== 'connected') FSetUsers([])
+        if (VStatus === 'connected') VSync.start()
+        else {
+          FSetUsers([])
+          FSetConnected(false)
+        }
       },
       canRetry: () => FCanRetry(VQueryClient, VDocumentId, VLinkToken),
     })
+    VRetry.current = () => {
+      FSetFailed(false)
+      clearTimeout(VTimer)
+      VTimer = setTimeout(() => FSetFailed(true), 10000)
+      VSocket.MReconnect()
+    }
     VSocket.MOpen()
-    return () => VSocket.MClose()
+    return () => {
+      clearTimeout(VTimer)
+      VSocket.MClose()
+      VSync.doc.destroy()
+      if (VDirty) void VQueryClient.invalidateQueries({ queryKey: VDocumentKeys.lists() })
+    }
   }, [VDocumentId, VLinkToken, VEnabled, VQueryClient, VRevoked])
 
-  return { users: VUsers, revoked: VRevoked, maySave: VMaySave }
+  return {
+    users: VUsers,
+    revoked: VRevoked,
+    sync: { doc: VDoc, connected: VConnected, failed: VFailed, retry: () => VRetry.current() },
+  }
 }
 
 /**

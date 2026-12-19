@@ -12,7 +12,6 @@ import { FErrorHandler, FNotFoundHandler } from './common/errors/error-handler'
 import { FCreateLoggerOptions } from './common/logging/logger-options'
 import { FRegisterTelemetry } from './common/telemetry/fastify-telemetry-plugin'
 import { VEnv } from './config/env'
-import { FDocumentContentRoutes } from './routes/documents/document-content-routes'
 import { FDocumentsRoutes } from './routes/documents/documents-routes'
 import { FHealthRoutes } from './routes/health/health-routes'
 import { FMembersRoutes } from './routes/members/members-routes'
@@ -41,14 +40,13 @@ export function FBuildApp(
     origin: VEnv.WEB_URL,
     // The session cookie travels with the requests of the web app.
     credentials: true,
-    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
   })
   VApp.register(FRegisterDocs)
   VApp.register(FRegisterCollab, VCollabOptions)
   VApp.register(FAuthRoutes)
   VApp.register(FHealthRoutes)
   VApp.register(FDocumentsRoutes, { prefix: '/documents' })
-  VApp.register(FDocumentContentRoutes, { prefix: '/documents/:documentId/content' })
   VApp.register(FMembersRoutes, { prefix: '/documents/:documentId/members' })
   VApp.register(FShareLinksRoutes, { prefix: '/documents/:documentId/share-links' })
   VApp.register(FUsersRoutes, { prefix: '/admin/users' })

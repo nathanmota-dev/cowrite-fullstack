@@ -115,7 +115,7 @@ function Hint({
 
 interface IEditorToolbarProps {
   editor: Editor
-  /** Save state, shown at the end of the bar. */
+  /** Connection state, shown at the end of the bar. */
   status?: ReactNode
 }
 

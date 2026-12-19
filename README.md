@@ -71,3 +71,34 @@ Vai morar em `server/ai/` e ter seu próprio gerenciador (ex.: `uv`). Como não 
 `package.json`, o pnpm ignora a pasta. Para compartilhar contratos com o Python,
 dá para gerar JSON Schema a partir dos schemas Zod (`z.toJSONSchema`) e gerar os
 modelos Pydantic a partir dele.
+
+## Edição simultânea
+
+O editor mantém um Y.Doc na aba. Depois de uma queda de rede, a sincronização envia as
+alterações pendentes. Fechar a aba offline perde essas alterações. “Conectado” indica o
+estado da conexão. A API grava no Postgres em lotes de até 500 ms ou 50 updates.
+Se a API e o navegador caírem juntos nessa janela e nenhuma réplica tiver recebido
+o lote, as últimas mudanças podem se perder. Uma falha do banco prolonga a janela
+até a gravação ser bem-sucedida.
+
+### Conversão de documentos antigos
+
+1. Pare todas as instâncias da API e crie um branch de backup no Neon. Confira o destino
+   de `DATABASE_URL`. Mantenha a API parada até terminar a conferência, pois o conversor
+   pula documentos que já tenham qualquer registro no log.
+2. Com autorização específica para a migration, rode `pnpm --filter @cowrite/api db:migrate`.
+   A migration 0004 cria `doc_updates` e preserva `document_contents`.
+3. Em `server/api`, após confirmar a simulação, rode
+   `pnpm exec tsx --env-file=.env src/scripts/migrate-document-contents.ts --dry-run`.
+   Confira os totais. Com nova autorização, execute o mesmo comando sem `--dry-run`.
+   Corrija eventuais falhas e repita. As linhas já convertidas serão puladas.
+4. Verifique que a consulta abaixo retorna zero linhas. Compare amostras do texto e da
+   formatação com o original antes de liberar a edição.
+
+   ```sql
+   SELECT c.document_id FROM document_contents c
+   WHERE NOT EXISTS (SELECT 1 FROM doc_updates u WHERE u.document_id = c.document_id);
+   ```
+
+5. A remoção da tabela antiga fica para outro PR, com migration que falha se houver
+   documentos pendentes. Peça confirmação antes de aplicá-la no Neon.

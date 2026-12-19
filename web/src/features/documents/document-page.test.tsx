@@ -1,18 +1,14 @@
 import type { TDocumentResponse } from '@cowrite/contracts'
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as Y from 'yjs'
 import { VRoleLabels } from '@/features/sharing/share-roles'
 import { CApiError } from '@/lib/api-client'
 import { FFakeWebSockets } from '@/test/fake-web-socket'
 import { FRenderWithProviders } from '@/test/render-with-providers'
+import { FSync } from '../collab/sync'
 import { DocumentPage } from './document-page'
-import {
-  FGetDocument,
-  FGetDocumentContent,
-  FRenameDocument,
-  FSaveDocumentContent,
-} from './documents-api'
-import { VAutosaveDelayMs } from './editor/use-autosave'
+import { FGetDocument, FRenameDocument } from './documents-api'
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
 vi.mock('@/lib/auth-client', () => ({ VAuthClient: { signOut: vi.fn() } }))
@@ -22,17 +18,7 @@ vi.mock('./documents-api', () => ({
   FRenameDocument: vi.fn(),
   FDeleteDocument: vi.fn(),
   FGetDocument: vi.fn(),
-  FGetDocumentContent: vi.fn(),
-  FSaveDocumentContent: vi.fn(),
 }))
-
-const VSavedContent = {
-  content: {
-    type: 'doc' as const,
-    content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Primeira linha' }] }],
-  },
-  updatedAt: '2026-12-11T10:00:00.000Z',
-}
 
 const VDocument: TDocumentResponse = {
   id: '6f1c2b8e-2d47-4a59-9a77-0d6f6f7a9b10',
@@ -55,12 +41,38 @@ function FRenderGuest() {
 let VSockets: ReturnType<typeof FFakeWebSockets>
 
 /** Opens the page as the owner and waits for the socket it opens. */
-async function FOpenPage() {
+function FHandshake(VRole: TDocumentResponse['role']) {
+  const VSocket = VSockets.last()
+  let VReady = false
+  const VServer = FSync((VBytes) => {
+    if (VReady) VSocket.receive(new Uint8Array(VBytes).buffer)
+  })
+  const VP = new Y.XmlElement('paragraph')
+  const VText = new Y.XmlText()
+  VText.insert(0, 'Primeira linha')
+  VP.insert(0, [VText])
+  VServer.doc.getXmlFragment('default').insert(0, [VP])
+  VReady = true
+  VSocket.send.mockImplementation((VFrame) => {
+    VServer.receive(VFrame, true)
+  })
+  VSocket.receive({ type: 'role', role: VRole })
+  VSocket.accept()
+  VServer.start()
+  return VServer
+}
+
+async function FOpenPage(VRole: TDocumentResponse['role'] = 'owner') {
   const VPage = await FRenderWithProviders(
     <DocumentPage documentId={VDocument.id} userId={VDocument.ownerId} />,
   )
-  await screen.findByLabelText('Conteúdo do documento')
   await waitFor(() => expect(VSockets.all).toHaveLength(1))
+  expect(screen.queryByLabelText('Conteúdo do documento')).toBeNull()
+  expect(screen.getByLabelText('Carregando conteúdo')).toBeInTheDocument()
+  act(() => {
+    FHandshake(VRole)
+  })
+  await screen.findByLabelText('Conteúdo do documento')
   return VPage
 }
 
@@ -69,15 +81,13 @@ describe('DocumentPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     VSockets = FFakeWebSockets()
-    vi.mocked(FGetDocumentContent).mockResolvedValue(VSavedContent)
-    vi.mocked(FSaveDocumentContent).mockResolvedValue(VSavedContent)
   })
 
   it('switches editing both ways and stops after revocation', async () => {
     vi.mocked(FGetDocument).mockResolvedValue({ ...VDocument, role: 'editor' })
-    await FOpenPage()
+    await FOpenPage('editor')
     const VSocket = VSockets.last()
-    act(() => VSocket.accept())
+
     for (const VRole of ['viewer', 'editor']) {
       act(() => VSocket.receive({ type: 'role', role: VRole }))
       await waitFor(() =>
@@ -181,9 +191,8 @@ describe('DocumentPage', () => {
       async (VRole, VEdits) => {
         vi.mocked(FGetDocument).mockResolvedValue({ ...VDocument, role: VRole })
 
-        await FRenderWithProviders(
-          <DocumentPage documentId={VDocument.id} userId={VDocument.ownerId} />,
-        )
+        await FOpenPage(VRole)
+        expect(VSockets.last().send.mock.calls.some(([VFrame]) => VFrame[1] === 2)).toBe(false)
         const VContent = await screen.findByLabelText('Conteúdo do documento')
 
         expect(VContent).toHaveTextContent('Primeira linha')
@@ -191,73 +200,6 @@ describe('DocumentPage', () => {
         expect(screen.queryByRole('toolbar', { name: 'Formatação' }) !== null).toBe(VEdits)
       },
     )
-
-    it('saves the content with Ctrl+S and shows when it is saved', async () => {
-      vi.mocked(FGetDocument).mockResolvedValue(VDocument)
-
-      await FRenderWithProviders(
-        <DocumentPage documentId={VDocument.id} userId={VDocument.ownerId} />,
-      )
-      await screen.findByLabelText('Conteúdo do documento')
-      fireEvent.click(screen.getByRole('button', { name: 'Título 1' }))
-      expect(await screen.findByText('Alterações não salvas')).toBeInTheDocument()
-
-      fireEvent.keyDown(window, { key: 's', ctrlKey: true })
-
-      await waitFor(() => expect(FSaveDocumentContent).toHaveBeenCalledTimes(1))
-      expect(vi.mocked(FSaveDocumentContent).mock.calls[0]?.[0]).toBe(VDocument.id)
-      expect(await screen.findByText('Salvo')).toBeInTheDocument()
-    })
-
-    it('saves on its own after a pause, with the link token', async () => {
-      vi.mocked(FGetDocument).mockResolvedValue({ ...VDocument, role: 'editor' })
-
-      await FRenderGuest()
-      await screen.findByLabelText('Conteúdo do documento')
-      fireEvent.click(screen.getByRole('button', { name: 'Título 1' }))
-
-      await waitFor(() => expect(FSaveDocumentContent).toHaveBeenCalled(), {
-        timeout: VAutosaveDelayMs + 1000,
-      })
-      const [VId, VContent, VToken] = vi.mocked(FSaveDocumentContent).mock.calls[0] ?? []
-      expect(VId).toBe(VDocument.id)
-      expect(JSON.stringify(VContent)).toContain('"heading"')
-      expect(VToken).toBe('tok')
-    })
-
-    it('offers a retry when saving fails', async () => {
-      vi.mocked(FGetDocument).mockResolvedValue(VDocument)
-      vi.mocked(FSaveDocumentContent).mockRejectedValueOnce(new TypeError('Failed to fetch'))
-
-      await FRenderWithProviders(
-        <DocumentPage documentId={VDocument.id} userId={VDocument.ownerId} />,
-      )
-      await screen.findByLabelText('Conteúdo do documento')
-      fireEvent.click(screen.getByRole('button', { name: 'Título 1' }))
-      fireEvent.keyDown(window, { key: 's', ctrlKey: true })
-
-      expect(await screen.findByText('Não foi possível salvar')).toBeInTheDocument()
-      fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
-
-      await waitFor(() => expect(FSaveDocumentContent).toHaveBeenCalledTimes(2))
-      expect(await screen.findByText('Salvo')).toBeInTheDocument()
-    })
-
-    it('says when the content cannot be loaded and loads it again', async () => {
-      vi.mocked(FGetDocument).mockResolvedValue(VDocument)
-      vi.mocked(FGetDocumentContent).mockRejectedValueOnce(new TypeError('Failed to fetch'))
-
-      await FRenderWithProviders(
-        <DocumentPage documentId={VDocument.id} userId={VDocument.ownerId} />,
-      )
-      expect(await screen.findByText('Não foi possível carregar o conteúdo')).toBeInTheDocument()
-
-      fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
-
-      expect(await screen.findByLabelText('Conteúdo do documento')).toHaveTextContent(
-        'Primeira linha',
-      )
-    })
   })
 
   describe('guest by link', () => {
@@ -328,7 +270,6 @@ describe('DocumentPage', () => {
       const VSocket = VSockets.last()
 
       act(() => {
-        VSocket.accept()
         VSocket.receive({ type: 'presence', users: [VMe, VVisitor] })
       })
       expect(
@@ -342,11 +283,10 @@ describe('DocumentPage', () => {
       expect(VSocket.close).toHaveBeenCalled()
     })
 
-    it('keeps the editor and its saving when the API goes away', async () => {
+    it('keeps the editor and its local changes when the API goes away', async () => {
       vi.mocked(FGetDocument).mockResolvedValue(VDocument)
       const { queryClient: VQueryClient } = await FOpenPage()
       act(() => {
-        VSockets.last().accept()
         VSockets.last().receive({ type: 'presence', users: [VMe] })
       })
 
@@ -358,8 +298,8 @@ describe('DocumentPage', () => {
       expect(screen.queryByRole('img', { name: /No documento/ })).not.toBeInTheDocument()
       expect(screen.getByLabelText('Conteúdo do documento')).toBeInTheDocument()
       fireEvent.click(screen.getByRole('button', { name: 'Título 1' }))
-      fireEvent.keyDown(window, { key: 's', ctrlKey: true })
-      await waitFor(() => expect(FSaveDocumentContent).toHaveBeenCalledTimes(1))
+      expect(screen.getByText('Reconectando…')).toBeInTheDocument()
+      expect(screen.getByLabelText('Conteúdo do documento').querySelector('h1')).toBeTruthy()
     })
 
     it('shows "not found" and stops when the access was removed', async () => {
@@ -369,11 +309,15 @@ describe('DocumentPage', () => {
       vi.mocked(FGetDocument).mockRejectedValue(
         new CApiError('DocumentNotFound', 'Document not found.', 404),
       )
+      act(() => {
+        VSockets.last().lose()
+        window.dispatchEvent(new Event('online'))
+      })
       act(() => VSockets.last().lose())
 
       expect(await screen.findByText('Documento não encontrado')).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Compartilhar' })).not.toBeInTheDocument()
-      expect(VSockets.all).toHaveLength(1)
+      expect(VSockets.all).toHaveLength(2)
     })
   })
 })

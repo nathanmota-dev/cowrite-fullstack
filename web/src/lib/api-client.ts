@@ -19,7 +19,7 @@ export class CApiError extends Error {
 }
 
 interface IApiRequestOptions<TSchema extends z.ZodType> {
-  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'
   body?: unknown
   /** Contract of the success body. A 204 answer resolves to `null` without parsing. */
   schema: TSchema

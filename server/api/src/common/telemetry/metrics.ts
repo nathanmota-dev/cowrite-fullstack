@@ -32,7 +32,9 @@ interface ITelemetryInstruments {
   documentsCreated: Counter
   documentsRenamed: Counter
   documentsDeleted: Counter
-  documentsContentSaved: Counter
+  updates: Counter
+  denied: Counter
+  batchDuration: Histogram
   membersInvited: Counter
   membersRoleUpdated: Counter
   membersRemoved: Counter
@@ -82,9 +84,9 @@ function FGetInstruments(): ITelemetryInstruments {
     documentsDeleted: VMeter.createCounter('cowrite.documents.deleted', {
       description: 'Number of documents deleted.',
     }),
-    documentsContentSaved: VMeter.createCounter('cowrite.documents.content_saved', {
-      description: 'Number of document content saves.',
-    }),
+    updates: VMeter.createCounter('cowrite.collab.updates_received'),
+    denied: VMeter.createCounter('cowrite.collab.updates_denied'),
+    batchDuration: VMeter.createHistogram('cowrite.collab.batch_duration', { unit: 's' }),
     membersInvited: VMeter.createCounter('cowrite.sharing.members_invited', {
       description: 'Number of document member invitations.',
     }),
@@ -157,14 +159,11 @@ export function FRecordDbQueryDuration(VInput: {
   })
 }
 
-export function FIncrementDocumentMetric(
-  VEvent: 'created' | 'renamed' | 'deleted' | 'content_saved',
-): void {
+export function FIncrementDocumentMetric(VEvent: 'created' | 'renamed' | 'deleted'): void {
   const VInstruments = FGetInstruments()
   if (VEvent === 'created') VInstruments.documentsCreated.add(1)
   else if (VEvent === 'renamed') VInstruments.documentsRenamed.add(1)
   else if (VEvent === 'deleted') VInstruments.documentsDeleted.add(1)
-  else VInstruments.documentsContentSaved.add(1)
 }
 
 export function FIncrementMemberInvited(VRole: string): void {
@@ -214,4 +213,14 @@ export function FAdjustCollabConnections(VDelta: 1 | -1): void {
 
 export function FAdjustCollabRooms(VDelta: 1 | -1): void {
   FGetInstruments().collabRooms.add(VDelta)
+}
+
+export function FCountUpdate(VAllowed: boolean) {
+  const VMetrics = FGetInstruments()
+  VMetrics.updates.add(1)
+  if (!VAllowed) VMetrics.denied.add(1)
+}
+
+export function FRecordBatch(VSeconds: number) {
+  FGetInstruments().batchDuration.record(VSeconds)
 }

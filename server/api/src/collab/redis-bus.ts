@@ -7,12 +7,13 @@ import { z } from 'zod'
 const VBase = z.object({ instanceId: z.uuid() })
 const VEvent = z.discriminatedUnion('type', [
   VBase.extend({ type: z.literal('presence'), users: z.array(VPresenceUserSchema) }),
+  VBase.extend({ type: z.literal('sync'), frame: z.string() }),
   VBase.extend({ type: z.literal('request') }),
   VBase.extend({ type: z.literal('permission') }),
 ])
 type TEvent = z.infer<typeof VEvent>
-function FChannels(VId: string): [string, string] {
-  return [`doc:${VId}:presence`, `perm:${VId}`]
+function FChannels(VId: string): [string, string, string] {
+  return [`doc:${VId}:presence`, `perm:${VId}`, `doc:${VId}:sync`]
 }
 
 export function FRedisBus(
@@ -45,7 +46,12 @@ export function FRedisBus(
     const VDocumentId = VChannel.split(':')[1]
     try {
       const VMessage = VEvent.parse(JSON.parse(VData))
-      if (!VDocumentId || VPermission !== (VMessage.type === 'permission')) throw new Error()
+      if (
+        !VDocumentId ||
+        VChannel.endsWith(':sync') !== (VMessage.type === 'sync') ||
+        VPermission !== (VMessage.type === 'permission')
+      )
+        throw new Error()
       if (VMessage.instanceId !== VId) VReceive(VDocumentId, VMessage)
     } catch {
       VLog.warn('invalid collab Redis message')
@@ -62,9 +68,15 @@ export function FRedisBus(
     },
     publish(
       VDocumentId: string,
-      VMessage: Omit<TEvent, 'instanceId'> & { users?: z.infer<typeof VPresenceUserSchema>[] },
+      VMessage: Omit<TEvent, 'instanceId'> & {
+        users?: z.infer<typeof VPresenceUserSchema>[]
+        frame?: string
+      },
     ) {
-      const VChannel = FChannels(VDocumentId)[VMessage.type === 'permission' ? 1 : 0]
+      const VChannel =
+        FChannels(VDocumentId)[
+          VMessage.type === 'permission' ? 1 : VMessage.type === 'sync' ? 2 : 0
+        ]
       void VPublisher.publish(VChannel, JSON.stringify({ ...VMessage, instanceId: VId })).catch(
         FError,
       )

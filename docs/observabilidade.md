@@ -69,7 +69,7 @@ Para explorar os sinais:
 {resource.service.name="cowrite-api"}
 
 # Tempo: traces de salvamento de conteúdo de documento
-{resource.service.name="cowrite-api" && span.http.route="/documents/:documentId/content" && span.http.request.method="PUT"}
+{resource.service.name="cowrite-api" && name="collab.flush"}
 
 # Tempo: traces de login por email e senha
 {resource.service.name="cowrite-api" && span.http.route="/api/auth/sign-in/email"}
@@ -111,7 +111,7 @@ sum(cowrite_collab_active_rooms{service_name="cowrite-api"})
 
 # Prometheus: contadores de negócio
 cowrite_documents_created_total
-cowrite_documents_content_saved_total
+cowrite_collab_updates_received_total
 cowrite_sharing_members_invited_total
 cowrite_sharing_links_created_total
 ```
@@ -144,7 +144,7 @@ Configuração em `server/api/src/common/telemetry/` (`sdk.ts`, `fastify-telemet
 
 - **HTTP (Fastify):** um span `SERVER` por requisição com `http.request.method`, `http.route`, `url.path` (redigido) e `http.response.status_code`. Rotas `/api/auth/*` do Better Auth são normalizadas para o endpoint real (`/api/auth/sign-in/email`, `/api/auth/reset-password/:token`, etc.). Rotas `/health`, `/docs/*` e `/api/auth/open-api/generate-schema` ficam fora do Tempo para evitar ruído.
 - **Auth e permissão:** spans filhos `auth.require_session` e `auth.resolve_document_role` com IDs e papéis (sem PII).
-- **Domínio:** spans filhos em documentos (`documents.create`, `documents.list`, `documents.rename`, `documents.delete`, `documents.get_content`, `documents.save_content`), compartilhamento (`sharing.list_members`, `sharing.invite_member`, `sharing.update_member_role`, `sharing.remove_member`, `sharing.list_links`, `sharing.create_link`, `sharing.revoke_link`), administração de usuários (`users.list`, `users.get`, `users.update`, `users.delete`, `users.list_sessions`, `users.revoke_session`, `users.revoke_sessions`) e email (`email.send`).
+- **Domínio:** spans filhos em documentos (`documents.create`, `documents.list`, `documents.rename`, `documents.delete`, `collab.load`, `collab.flush`, `collab.reconcile`), compartilhamento (`sharing.list_members`, `sharing.invite_member`, `sharing.update_member_role`, `sharing.remove_member`, `sharing.list_links`, `sharing.create_link`, `sharing.revoke_link`), administração de usuários (`users.list`, `users.get`, `users.update`, `users.delete`, `users.list_sessions`, `users.revoke_session`, `users.revoke_sessions`) e email (`email.send`).
 - **Colaboração:** um span `collab.upgrade` por tentativa de abrir o WebSocket em `/collab/:documentId`. Ele é a raiz do trace, porque o upgrade não passa pelo Fastify. `cowrite.collab.outcome` diz o resultado: `Accepted`, `UnknownPath`, `InvalidOrigin`, `NoSession`, `NoRole`, `InvalidHandshake`, `ClientGone` (saiu durante as checagens), `ShuttingDown` ou `UnexpectedError`. Uma conexão aceita leva também `cowrite.document.role` e `cowrite.document.via_link`.
 - **PostgreSQL (`postgres.js` v4):** um span `CLIENT` por query SQL via `node:diagnostics_channel` (`postgres:query`), com o texto SQL parametrizado (`$1`, `$2` — nunca os valores).
 - **HTTP de saída (`undici` / `fetch`):** chamadas ao Resend ganham span `CLIENT` filho de `email.send` via `@opentelemetry/instrumentation-undici`.
@@ -161,7 +161,7 @@ Configuração em `server/api/src/common/telemetry/` (`sdk.ts`, `fastify-telemet
   - `cowrite_documents_created_total`
   - `cowrite_documents_renamed_total`
   - `cowrite_documents_deleted_total`
-  - `cowrite_documents_content_saved_total`
+  - `cowrite_collab_updates_received_total`, `cowrite_collab_updates_denied_total` e `cowrite_collab_batch_duration_seconds`
   - `cowrite_sharing_members_invited_total` (`role`)
   - `cowrite_sharing_members_role_updated_total` (`role`)
   - `cowrite_sharing_members_removed_total` (`removal_type`: `owner` | `self`)

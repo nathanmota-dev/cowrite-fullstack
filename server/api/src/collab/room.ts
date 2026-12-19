@@ -1,5 +1,9 @@
 import type { TCollabServerMessage, TDocumentRole, TPresenceUser } from '@cowrite/contracts'
 import { WebSocket } from 'ws'
+import * as Y from 'yjs'
+import { FCountUpdate } from '../common/telemetry/metrics'
+import type { CUpdateBuffer } from './persistence'
+import { FReadSync, FUpdate } from './protocol'
 
 /**
  * An open socket with the identity resolved in the upgrade. It comes from the session and the
@@ -30,6 +34,38 @@ export class CRoom {
   private readonly VPeople = new Map<string, IPerson>()
 
   VOpening = Promise.resolve()
+  VDoc = new Y.Doc()
+  VBuffer?: CUpdateBuffer
+  VIdle?: NodeJS.Timeout
+  private readonly VDenied = new WeakSet<ICollabConnection>()
+
+  MBind(VPublish: (VFrame: Uint8Array) => void) {
+    this.VDoc.on('update', (VUpdate: Uint8Array, VOrigin: ICollabConnection | null) => {
+      const VFrame = FUpdate(VUpdate)
+      for (const VPeer of this.MConnections()) {
+        if (VPeer !== VOrigin && VPeer.socket.readyState === WebSocket.OPEN)
+          VPeer.socket.send(VFrame)
+      }
+      if (VOrigin) {
+        this.VBuffer?.MAdd(VUpdate)
+        VPublish(VFrame)
+      }
+    })
+  }
+
+  MRead(VFrame: Uint8Array, VConnection: ICollabConnection | null) {
+    return FReadSync(this.VDoc, VFrame, VConnection, () => {
+      if (!VConnection) return true
+      const VAllowed = VConnection.role === 'editor' || VConnection.role === 'owner'
+      FCountUpdate(VAllowed)
+      if (!VAllowed && !this.VDenied.has(VConnection)) {
+        this.VDenied.add(VConnection)
+        FSendMessage(VConnection, { type: 'permission-denied', reason: 'read-only' })
+      }
+      return VAllowed
+    })
+  }
+
   private readonly VRemote = new Map<string, { users: TPresenceUser[]; seen: number }>()
 
   MLocal() {

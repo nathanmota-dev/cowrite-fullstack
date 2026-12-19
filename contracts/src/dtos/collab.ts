@@ -20,6 +20,7 @@ export type TPresenceUser = z.infer<typeof VPresenceUserSchema>
  * frames are reserved for Yjs.
  */
 export const VCollabServerMessageSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('permission-denied'), reason: z.literal('read-only') }),
   z.object({ type: z.literal('role'), role: VDocumentRoleSchema }),
   z.object({
     type: z.literal('presence'),

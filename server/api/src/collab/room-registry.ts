@@ -5,6 +5,8 @@ import { FAdjustCollabRooms } from '../common/telemetry/metrics'
 import { VDb } from '../db'
 import { VSession } from '../db/schema'
 import { FResolveDocumentRole } from '../documents/document-access'
+import { CUpdateBuffer, FLoadDocument } from './persistence'
+import { FStepOne } from './protocol'
 import { FRedisBus } from './redis-bus'
 import { CRoom, FSendMessage, type ICollabConnection } from './room'
 
@@ -14,6 +16,8 @@ export class CRoomRegistry {
   private VTimers: NodeJS.Timeout[] = []
   private VLog?: FastifyBaseLogger
   private readonly VChecks = new WeakMap<ICollabConnection, Promise<void>>()
+
+  constructor(private readonly VIdleMs = 30000) {}
 
   MStart(VUrl: string, VLog: FastifyBaseLogger, VRevalidateMs = 60000, VTtl = 60000) {
     this.VLog = VLog
@@ -27,7 +31,17 @@ export class CRoomRegistry {
           case 'permission':
             this.MCheckRoom(VId)
             break
+          case 'sync':
+            void VRoom.VOpening.then(() => {
+              if (this.VRooms.get(VId) !== VRoom) return
+              const VReply = VRoom.MRead(Buffer.from(VMessage.frame, 'base64'), null)
+              if (VReply) this.MPublish(VId, VReply)
+            }).catch(() => VLog.warn('invalid Redis sync frame'))
+            break
           case 'request':
+            // Ask for the reconnecting peer's offline edits too.
+            void VRoom.VOpening.then(() => this.MPublish(VId, FStepOne(VRoom.VDoc)))
+
             this.MAnnounce(VId, VRoom)
             break
           case 'presence':
@@ -36,10 +50,13 @@ export class CRoomRegistry {
         }
       },
       () => {
-        for (const [VId, VRoom] of this.VRooms) this.MOpen(VId, VRoom)
+        for (const [VId, VRoom] of this.VRooms) void this.MRefresh(VId, VRoom)
       },
     )
     this.VTimers = [
+      setInterval(() => {
+        for (const VRoom of this.VRooms.values()) if (!VRoom.MIsEmpty()) void this.MReconcile(VRoom)
+      }, 60000),
       setInterval(() => {
         for (const [VId, VRoom] of this.VRooms) this.MAnnounce(VId, VRoom)
       }, 25000),
@@ -58,6 +75,14 @@ export class CRoomRegistry {
 
   async MStop() {
     for (const VTimer of this.VTimers) clearInterval(VTimer)
+    await Promise.all(
+      [...this.VRooms].map(async ([VId, VRoom]) => {
+        clearTimeout(VRoom.VIdle)
+        if (!(await this.MReconcile(VRoom)))
+          throw new Error('Unable to persist room before shutdown')
+        this.MRemove(VId, VRoom)
+      }),
+    )
     await this.VBus?.close()
   }
 
@@ -113,43 +138,101 @@ export class CRoomRegistry {
     this.VBus?.publish(VId, { type: 'presence', users: VRoom.MLocal() })
   }
 
-  private MOpen(VId: string, VRoom: CRoom) {
-    const VBus = this.VBus
-    if (!VBus) return
-    VRoom.VOpening = VBus.subscribe(VId).then(() => {
-      if (this.VRooms.get(VId) !== VRoom) return
-      this.MAnnounce(VId, VRoom)
-      VBus.publish(VId, { type: 'request' })
-      this.MCheckRoom(VId)
-    })
+  private MPublish(VId: string, VFrame: Uint8Array) {
+    this.VBus?.publish(VId, { type: 'sync', frame: Buffer.from(VFrame).toString('base64') })
+  }
+
+  private async MRefresh(VId: string, VRoom: CRoom) {
+    await this.VBus?.subscribe(VId)
+    await VRoom.VOpening
+    if (this.VRooms.get(VId) !== VRoom) return
+    this.MAnnounce(VId, VRoom)
+    this.VBus?.publish(VId, { type: 'request' })
+    this.MPublish(VId, FStepOne(VRoom.VDoc))
+    this.MCheckRoom(VId)
+  }
+
+  private async MOpen(VId: string, VRoom: CRoom) {
+    try {
+      await this.VBus?.subscribe(VId)
+      const VDoc = await FLoadDocument(VId)
+      VRoom.VDoc.destroy()
+      VRoom.VDoc = VDoc
+      VRoom.MBind((VFrame) => this.MPublish(VId, VFrame))
+    } catch {
+      this.VLog?.warn('collab load failed')
+      for (const VConnection of VRoom.MConnections()) VConnection.socket.close(1011)
+      this.MRemove(VId, VRoom)
+    }
   }
 
   MJoin(VId: string, VConnection: ICollabConnection) {
-    const VExisting = this.VRooms.get(VId)
-    const VRoom = VExisting ?? new CRoom()
-    if (!VExisting) {
+    let VRoom = this.VRooms.get(VId)
+    if (!VRoom) {
+      VRoom = new CRoom()
       this.VRooms.set(VId, VRoom)
       FAdjustCollabRooms(1)
-      this.MOpen(VId, VRoom)
+      if (this.VLog) {
+        VRoom.VBuffer = new CUpdateBuffer(VId, this.VLog)
+        VRoom.VOpening = this.MOpen(VId, VRoom)
+        const VNew = VRoom
+        void VRoom.VOpening.then(() => {
+          if (this.VRooms.get(VId) !== VNew) return
+          this.VBus?.publish(VId, { type: 'request' })
+          this.MPublish(VId, FStepOne(VNew.VDoc))
+        })
+      }
     }
+    clearTimeout(VRoom.VIdle)
     VRoom.MJoin(VConnection)
-    if (VExisting && this.VBus)
+    const VCurrent = VRoom
+    if (this.VBus)
       void VRoom.VOpening.then(() => {
-        if (this.VRooms.get(VId) === VRoom) {
-          this.MAnnounce(VId, VRoom)
-          this.MCheck(VId, VConnection)
-        }
+        if (this.VRooms.get(VId) !== VCurrent || VConnection.socket.readyState !== 1) return
+        this.MAnnounce(VId, VCurrent)
+        this.MCheck(VId, VConnection)
+        VConnection.socket.send(FStepOne(VCurrent.VDoc))
       })
+    return VRoom
+  }
+
+  private async MReconcile(VRoom: CRoom) {
+    await VRoom.VOpening
+    try {
+      return (await VRoom.VBuffer?.MReconcile(VRoom.VDoc)) ?? true
+    } catch {
+      this.VLog?.warn('collab reconciliation failed')
+      return false
+    }
+  }
+
+  private MRemove(VId: string, VRoom: CRoom) {
+    if (this.VRooms.get(VId) !== VRoom) return
+    clearTimeout(VRoom.VIdle)
+    this.VRooms.delete(VId)
+    this.VBus?.unsubscribe(VId)
+    VRoom.VDoc.destroy()
+    FAdjustCollabRooms(-1)
+  }
+
+  private MIdle(VId: string, VRoom: CRoom) {
+    const VTimer = setTimeout(async () => {
+      const VOk = await this.MReconcile(VRoom)
+      if (VTimer !== VRoom.VIdle || !VRoom.MIsEmpty() || this.VRooms.get(VId) !== VRoom) return
+      if (VOk) this.MRemove(VId, VRoom)
+      else this.MIdle(VId, VRoom)
+    }, this.VIdleMs)
+    VRoom.VIdle = VTimer.unref()
   }
 
   MLeave(VId: string, VConnection: ICollabConnection) {
     const VRoom = this.VRooms.get(VId)
-    if (!VRoom) return
+    if (!VRoom?.MConnections().includes(VConnection)) return
     VRoom.MLeave(VConnection)
     this.MAnnounce(VId, VRoom)
     if (!VRoom.MIsEmpty()) return
-    this.VRooms.delete(VId)
-    this.VBus?.unsubscribe(VId)
-    FAdjustCollabRooms(-1)
+    void VRoom.VBuffer?.MFlush()
+    if (this.VBus) this.MIdle(VId, VRoom)
+    else this.MRemove(VId, VRoom)
   }
 }
