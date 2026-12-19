@@ -86,9 +86,11 @@ até a gravação ser bem-sucedida.
 1. Pare todas as instâncias da API e crie um branch de backup no Neon. Confira o destino
    de `DATABASE_URL`. Mantenha a API parada até terminar a conferência, pois o conversor
    pula documentos que já tenham qualquer registro no log.
-2. Com autorização específica para a migration, rode `pnpm --filter @cowrite/api db:migrate`.
-   A migration 0004 cria `doc_updates` e preserva `document_contents`.
-3. Em `server/api`, após confirmar a simulação, rode
+2. Se a migration 0004 ainda estiver pendente, use a revisão do PR #15, que termina na
+   0004. Com autorização específica, rode `pnpm --filter @cowrite/api db:migrate`.
+   A 0004 cria `doc_updates` e preserva `document_contents`. O comando aplica todas as
+   migrations pendentes da revisão em uso.
+3. Em `server/api`, com autorização específica, rode
    `pnpm exec tsx --env-file=.env src/scripts/migrate-document-contents.ts --dry-run`.
    Confira os totais. Com nova autorização, execute o mesmo comando sem `--dry-run`.
    Corrija eventuais falhas e repita. As linhas já convertidas serão puladas.
@@ -100,5 +102,7 @@ até a gravação ser bem-sucedida.
    WHERE NOT EXISTS (SELECT 1 FROM doc_updates u WHERE u.document_id = c.document_id);
    ```
 
-5. A remoção da tabela antiga fica para outro PR, com migration que falha se houver
-   documentos pendentes. Peça confirmação antes de aplicá-la no Neon.
+5. Com os dados conferidos e nova autorização para o Neon, volte à revisão que inclui a
+   0005 e rode `pnpm --filter @cowrite/api db:migrate`. A 0005 mantém `document_contents`
+   e aborta se algum documento legado estiver sem registro em `doc_updates`. Se isso
+   acontecer, corrija as pendências antes de tentar de novo.

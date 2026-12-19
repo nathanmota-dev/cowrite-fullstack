@@ -257,7 +257,6 @@ Hoje o documento é o log de updates no Postgres. R2 e compactação são etapas
 | `documents`            | id, owner\_id, title, created\_at, updated\_at                                  | Título fica fora do CRDT para listar sem carregar o doc |
 | `document_members`     | document\_id, user\_id, role, created\_at                                      | Permissão explícita                                     |
 | `share_links`          | id, document\_id, token\_hash, role, created\_by, expires\_at, revoked\_at, created\_at | Guarda só o hash do token                               |
-| `document_contents` | document_id, content, updated_at | Legado sem uso pela API. Remoção em PR separado após conversão e conferência. |
 | `doc_updates`          | document\_id, seq (bigserial), update (bytea), created\_at                     | Log que só recebe inserções                             |
 | `doc_snapshots`        | document\_id, upto\_seq, r2\_key, size\_bytes, is\_version, label, created\_at | Metadados; o conteúdo fica no R2                        |
 | `doc_chunks`           | document\_id, block\_id, content, embedding (vector), content\_hash            | Base da IA                                              |
@@ -334,7 +333,7 @@ Cada fase tem uma issue no GitHub que serve de plano de implementação; cada um
 | WebSocket puro | `/collab/:documentId` com `ws`, salas em memória, quem está online, heartbeat e reconexão; o texto continua por REST | #3 | Concluída |
 | Quality gate e performance (CI) | Coverage (Vitest), Biome, duplicação, tamanho de arquivo e função e microbenchmarks por camada; baseline promovido na main e comentário único no PR | — | Concluída |
 | Redis | Pub/sub entre instâncias e permissões ao vivo (`perm:<docId>`) | #9 | Concluída |
-| Yjs | Edição simultânea e log de updates no Postgres; migra `document_contents` para Yjs | #10 | Concluída (conversão no Neon e remoção da tabela pendentes) |
+| Yjs | Edição simultânea, log de updates no Postgres e migration 0005 para remover `document_contents` após a conversão | #10 | Concluída no código (conversão e aplicação da migration no Neon pendentes) |
 | Presença no editor | Cursores, seleções, estado da conexão e rate limit por conexão | #11 | Depois da #10 |
 | Snapshots e versões | R2, compactação (BullMQ/worker) e histórico de versões | — | Depois da colaboração |
 | IA | Indexação, `POST /ai/ask` com citações | — | Depois |
