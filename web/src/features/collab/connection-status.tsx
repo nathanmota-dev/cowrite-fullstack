@@ -3,22 +3,17 @@ import { cn } from '@/lib/utils'
 import type { TConnectionState } from './use-collab'
 
 /**
- * How long a drop must last before the indicator shows it. A reconnection within this time
- * leaves "Conectado" on screen, without blinking.
+ * How long a drop must last before showing a connection notice.
  */
 export const VStatusDelayMs = 2_000
 
-const VLabels: Record<TConnectionState, string> = {
-  connecting: 'Conectando…',
-  connected: 'Conectado',
+const VLabels = {
   reconnecting: 'Reconectando…',
   offline: 'Offline',
 }
 
 const VWaiting = 'bg-muted-foreground animate-pulse motion-reduce:animate-none'
-const VDots: Record<TConnectionState, string> = {
-  connecting: VWaiting,
-  connected: 'bg-brand',
+const VDots = {
   reconnecting: VWaiting,
   offline: 'bg-destructive',
 }
@@ -41,24 +36,23 @@ interface IConnectionStatusProps {
   state: TConnectionState
   /** Whether the person edits: offline, the text says the edits go up on return. */
   editable: boolean
-  className?: string
 }
 
-/** Connection state, announced by screen readers when it changes. */
-export function ConnectionStatus({ state, editable, className }: IConnectionStatusProps) {
+/** Connection notices, announced by screen readers when they appear. */
+export function ConnectionStatus({ state, editable }: IConnectionStatusProps) {
   const shown = useSteadyState(state)
   return (
     <span
       role="status"
-      className={cn('inline-flex items-center gap-1.5 text-sm text-muted-foreground', className)}
+      className="inline-flex items-center gap-1.5 text-sm text-muted-foreground empty:sr-only"
     >
-      <span aria-hidden className={cn('size-2 shrink-0 rounded-full', VDots[shown])} />
-      {VLabels[shown]}
-      {shown === 'offline' && editable && (
-        <span className="max-sm:sr-only">
-          {' '}
-          · suas edições serão enviadas quando a conexão voltar
-        </span>
+      {(shown === 'reconnecting' || shown === 'offline') && (
+        <>
+          <span aria-hidden className={cn('size-2 shrink-0 rounded-full', VDots[shown])} />
+          {shown === 'offline' && editable
+            ? 'Offline · suas edições serão enviadas quando a conexão voltar'
+            : VLabels[shown]}
+        </>
       )}
     </span>
   )

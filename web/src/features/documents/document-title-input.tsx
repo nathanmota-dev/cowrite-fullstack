@@ -4,7 +4,7 @@ import {
   VUpdateDocumentRequestSchema,
 } from '@cowrite/contracts'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 import { FieldError } from '@/components/ui/field'
@@ -23,6 +23,7 @@ interface IDocumentTitleInputProps {
  */
 export function DocumentTitleInput({ document, linkToken }: IDocumentTitleInputProps) {
   const renameDocument = FUseRenameDocument(linkToken)
+  const pendingTitle = useRef<TUpdateDocumentRequest | null>(null)
   const form = useForm<TUpdateDocumentRequest>({
     resolver: zodResolver(VUpdateDocumentRequestSchema),
     defaultValues: { title: document.title },
@@ -33,12 +34,15 @@ export function DocumentTitleInput({ document, linkToken }: IDocumentTitleInputP
   }, [document.title, form])
 
   async function onSubmit(VValues: TUpdateDocumentRequest) {
-    if (VValues.title === document.title) return
+    if (VValues.title === document.title || VValues.title === pendingTitle.current?.title) return
+    pendingTitle.current = VValues
     try {
       await renameDocument.mutateAsync({ id: document.id, ...VValues })
     } catch (VError) {
       toast.error(FDocumentErrorMessage(VError))
       form.reset({ title: document.title })
+    } finally {
+      if (pendingTitle.current === VValues) pendingTitle.current = null
     }
   }
 
@@ -61,7 +65,7 @@ export function DocumentTitleInput({ document, linkToken }: IDocumentTitleInputP
               aria-invalid={fieldState.invalid}
               autoComplete="off"
               placeholder="Sem título"
-              className="w-full rounded-md bg-transparent font-heading text-4xl font-semibold tracking-tight outline-none placeholder:text-muted-foreground/60 focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:ring-3 aria-invalid:ring-destructive/40"
+              className="w-full min-w-0 rounded-md border bg-transparent px-3 py-2 font-heading text-3xl font-semibold tracking-tight outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/40 sm:text-4xl"
             />
             <FieldError errors={[fieldState.error]} />
           </div>

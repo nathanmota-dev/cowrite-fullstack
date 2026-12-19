@@ -15,13 +15,16 @@ function FRender(VState: TConnectionState, VEditable = true) {
 }
 
 it.each([
-  ['connecting', 'Conectando…'],
-  ['connected', 'Conectado'],
   ['reconnecting', 'Reconectando…'],
   ['offline', 'Offline'],
 ] as const)('shows %s as "%s", for screen readers too', (VState, VText) => {
   FRender(VState)
   expect(screen.getByRole('status')).toHaveTextContent(VText)
+})
+
+it('leaves the initial loading message to the document skeleton', () => {
+  FRender('connecting')
+  expect(screen.getByRole('status')).toBeEmptyDOMElement()
 })
 
 it('does not blink on a short drop', () => {
@@ -30,17 +33,17 @@ it('does not blink on a short drop', () => {
   act(() => vi.advanceTimersByTime(VStatusDelayMs - 1))
   VView.set('connected')
   act(() => vi.advanceTimersByTime(VStatusDelayMs))
-  expect(screen.getByRole('status')).toHaveTextContent('Conectado')
+  expect(screen.getByRole('status')).toBeEmptyDOMElement()
 })
 
 it('shows a drop that lasts, and the return right away', () => {
   const VView = FRender('connected')
   VView.set('offline')
-  expect(screen.getByRole('status')).toHaveTextContent('Conectado')
+  expect(screen.getByRole('status')).toBeEmptyDOMElement()
   act(() => vi.advanceTimersByTime(VStatusDelayMs))
-  expect(screen.getByRole('status')).toHaveTextContent('Offline')
+  expect(screen.getByRole('status')).toHaveTextContent(/^Offline/)
   VView.set('connected')
-  expect(screen.getByRole('status')).toHaveTextContent('Conectado')
+  expect(screen.getByRole('status')).toBeEmptyDOMElement()
 })
 
 it('tells who edits, and only them, that the edits go up when the connection returns', () => {

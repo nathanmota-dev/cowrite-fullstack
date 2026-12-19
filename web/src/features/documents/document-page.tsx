@@ -25,7 +25,7 @@ import { FDocumentTitle } from './document-format'
 import { FUseDocument } from './document-queries'
 import { DocumentTitleInput } from './document-title-input'
 import { FDocumentErrorMessage, FIsAccessError } from './documents-error'
-import { DocumentEditor } from './editor/document-editor'
+import { DocumentEditor, DocumentEditorSkeleton } from './editor/document-editor'
 
 interface IDocumentPageProps {
   documentId: string
@@ -63,41 +63,40 @@ export function DocumentPage({ documentId, userId, linkToken, guest }: IDocument
   return (
     <div className="flex min-h-svh flex-col">
       <AppHeader isGuest={guest !== undefined}>
-        <PresenceAvatars users={users} currentUserId={userId} />
-        {VIsOwner && (
-          <>
-            <Button variant="ghost" onClick={() => setDeleting(true)}>
-              <Trash2Icon data-icon="inline-start" />
-              <span className="max-sm:sr-only">Apagar</span>
-            </Button>
-            <Button onClick={() => setSharing(true)}>
-              <UserPlusIcon data-icon="inline-start" />
-              <span className="max-sm:sr-only">Compartilhar</span>
-            </Button>
-          </>
-        )}
+        {document && <PresenceAvatars users={users} currentUserId={userId} />}
       </AppHeader>
       {guest && <GuestBanner guest={guest} />}
-      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-8 px-6 py-10">
+      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 pt-8 pb-16 sm:px-6 sm:pt-10 lg:max-w-4xl lg:pb-20">
         {!guest && (
-          <Button variant="ghost" size="sm" asChild className="self-start">
-            <Link to="/home">
-              <ArrowLeftIcon data-icon="inline-start" />
-              Meus documentos
-            </Link>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="ghost" size="sm" asChild>
+              <Link to="/home">
+                <ArrowLeftIcon data-icon="inline-start" />
+                Meus documentos
+              </Link>
+            </Button>
+            {VIsOwner && (
+              <div className="ml-auto flex items-center gap-2">
+                <Button variant="ghost" onClick={() => setDeleting(true)}>
+                  <Trash2Icon data-icon="inline-start" />
+                  <span className="max-sm:sr-only">Apagar</span>
+                </Button>
+                <Button onClick={() => setSharing(true)}>
+                  <UserPlusIcon data-icon="inline-start" />
+                  <span className="max-sm:sr-only">Compartilhar</span>
+                </Button>
+              </div>
+            )}
+          </div>
         )}
 
         {query.isPending ? (
-          <div
-            className="grid gap-4"
-            role="status"
-            aria-busy="true"
-            aria-label="Carregando documento"
-          >
-            <Skeleton className="h-10 w-2/3" />
-            <Skeleton className="h-4 w-full" />
-            <Skeleton className="h-4 w-5/6" />
+          <div className="grid gap-6">
+            <div className="grid gap-3" aria-hidden="true">
+              <Skeleton className="h-13 w-1/2 max-w-80 sm:h-14 motion-reduce:animate-none" />
+              <Skeleton className="h-5 w-14 rounded-full motion-reduce:animate-none" />
+            </div>
+            <DocumentEditorSkeleton label="Carregando documento" />
           </div>
         ) : !document ? (
           <DocumentUnavailable
@@ -108,7 +107,7 @@ export function DocumentPage({ documentId, userId, linkToken, guest }: IDocument
           />
         ) : (
           <>
-            <div className="grid justify-items-start gap-3 *:first:w-full">
+            <div className="grid min-w-0 grid-cols-1 gap-3">
               {VCanEdit ? (
                 <DocumentTitleInput document={document} linkToken={linkToken} />
               ) : (
@@ -116,17 +115,12 @@ export function DocumentPage({ documentId, userId, linkToken, guest }: IDocument
                   {FDocumentTitle(document.title)}
                 </h1>
               )}
-              {/* Who only reads has no toolbar: the connection shows by the role. */}
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <RoleBadge role={document.role} />
-                {!VCanEdit && <ConnectionStatus state={connection} editable={false} />}
+                {sync.doc && <ConnectionStatus state={connection} editable={VCanEdit} />}
               </div>
             </div>
-            <DocumentEditor
-              {...sync}
-              editable={VCanEdit}
-              status={<ConnectionStatus state={connection} editable />}
-            />
+            <DocumentEditor {...sync} editable={VCanEdit} />
           </>
         )}
       </main>

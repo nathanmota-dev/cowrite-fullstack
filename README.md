@@ -75,8 +75,8 @@ modelos Pydantic a partir dele.
 ## Edição simultânea
 
 O editor mantém um Y.Doc na aba. Depois de uma queda de rede, a sincronização envia as
-alterações pendentes. Fechar a aba offline perde essas alterações. “Conectado” indica o
-estado da conexão. A API grava no Postgres em lotes de até 500 ms ou 50 updates.
+alterações pendentes. Fechar a aba offline perde essas alterações. O editor avisa
+quando está offline ou reconectando. A API grava no Postgres em lotes de até 500 ms ou 50 updates.
 Se a API e o navegador caírem juntos nessa janela e nenhuma réplica tiver recebido
 o lote, as últimas mudanças podem se perder. Uma falha do banco prolonga a janela
 até a gravação ser bem-sucedida.

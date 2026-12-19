@@ -113,17 +113,11 @@ function Hint({
   )
 }
 
-interface IEditorToolbarProps {
-  editor: Editor
-  /** Connection state, shown at the end of the bar. */
-  status?: ReactNode
-}
-
 /**
  * Fixed formatting bar above the editor, for people who can edit. Each button shows its
  * keyboard or Markdown shortcut in a tooltip.
  */
-export function EditorToolbar({ editor, status }: IEditorToolbarProps) {
+export function EditorToolbar({ editor }: { editor: Editor }) {
   const state = useEditorState({
     editor,
     selector: ({ editor: VEditor }) => ({
@@ -138,7 +132,7 @@ export function EditorToolbar({ editor, status }: IEditorToolbarProps) {
       <div
         role="toolbar"
         aria-label="Formatação"
-        className="sticky top-0 z-10 flex flex-wrap items-center gap-1 border-b bg-background px-2 py-1.5"
+        className="sticky top-0 z-10 flex flex-wrap items-center gap-1 bg-background px-2 py-1.5"
       >
         <Hint label="Desfazer" shortcut={`${VMod}+Z`}>
           <Button
@@ -184,7 +178,6 @@ export function EditorToolbar({ editor, status }: IEditorToolbarProps) {
             })}
           </div>
         ))}
-        {status && <div className="ml-auto pl-2">{status}</div>}
       </div>
     </TooltipProvider>
   )

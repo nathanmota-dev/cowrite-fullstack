@@ -4,7 +4,7 @@ import { Placeholder } from '@tiptap/extensions'
 import { EditorContent, useEditor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import { CircleAlertIcon, RotateCwIcon } from 'lucide-react'
-import { type ReactNode, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { Awareness } from 'y-protocols/awareness'
 import type { Doc } from 'yjs'
 
@@ -12,6 +12,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { FCaretRenderer } from '@/features/collab/collab-carets'
+import { cn } from '@/lib/utils'
 import { EditorToolbar } from './editor-toolbar'
 
 /** The blocks of decision #6: paragraphs, H1 to H3, lists, code, bold and italic. */
@@ -35,18 +36,9 @@ interface IDocumentEditorProps {
   failed: boolean
   retry: () => void
   editable: boolean
-  /** Connection state, at the end of the toolbar. */
-  status?: ReactNode
 }
 
-export function DocumentEditor({
-  doc,
-  awareness,
-  failed,
-  retry,
-  editable,
-  status,
-}: IDocumentEditorProps) {
+export function DocumentEditor({ doc, awareness, failed, retry, editable }: IDocumentEditorProps) {
   if (doc && awareness)
     return (
       <LoadedEditor
@@ -54,17 +46,10 @@ export function DocumentEditor({
         doc={doc}
         awareness={awareness}
         editable={editable}
-        status={status}
       />
     )
   if (!failed) {
-    return (
-      <div className="grid gap-3" role="status" aria-busy="true" aria-label="Carregando conteúdo">
-        <Skeleton className="h-4 w-full" />
-        <Skeleton className="h-4 w-5/6" />
-        <Skeleton className="h-4 w-2/3" />
-      </div>
-    )
+    return <DocumentEditorSkeleton editable={editable} />
   }
 
   return (
@@ -82,16 +67,50 @@ export function DocumentEditor({
   )
 }
 
+export function DocumentEditorSkeleton({
+  editable = false,
+  label = 'Carregando conteúdo',
+}: {
+  editable?: boolean
+  label?: string
+}) {
+  return (
+    <div
+      role="status"
+      aria-label={label}
+      className="grid gap-2 motion-reduce:[&_[data-slot=skeleton]]:animate-none"
+    >
+      {editable && (
+        <div className="flex flex-wrap gap-2 px-2 py-1.5" aria-hidden="true">
+          <Skeleton className="h-8 w-16" />
+          <Skeleton className="h-8 w-28" />
+          <Skeleton className="h-8 w-28" />
+          <Skeleton className="h-8 w-28" />
+        </div>
+      )}
+      <div className="min-h-80 rounded-lg border px-3 py-4 sm:px-4">
+        <p className="text-sm text-muted-foreground">Carregando…</p>
+        <div className="mt-5 grid gap-3" aria-hidden="true">
+          <Skeleton className="mb-1 h-6 w-2/5" />
+          <Skeleton className="h-4 w-full" />
+          <Skeleton className="h-4 w-11/12" />
+          <Skeleton className="h-4 w-3/4" />
+          <Skeleton className="mt-3 h-4 w-11/12" />
+          <Skeleton className="h-4 w-2/3" />
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function LoadedEditor({
   doc,
   awareness,
   editable,
-  status,
 }: {
   doc: Doc
   awareness: Awareness
   editable: boolean
-  status?: ReactNode
 }) {
   const [carets] = useState(() => FCaretRenderer(awareness))
   useEffect(() => carets.watch(), [carets])
@@ -112,7 +131,12 @@ function LoadedEditor({
     immediatelyRender: true,
     editorProps: {
       attributes: {
-        class: 'tiptap-content min-h-80 px-1 py-6 outline-none',
+        class: cn(
+          'tiptap-content min-h-80 outline-none',
+          editable
+            ? 'rounded-lg border px-3 py-4 focus:border-ring focus:ring-3 focus:ring-ring/50 sm:px-4'
+            : 'px-1 py-4',
+        ),
         'aria-label': 'Conteúdo do documento',
         // Without focus, a read-only editor would not share where the person is reading.
         ...(editable ? {} : { tabindex: '0', 'aria-readonly': 'true' }),
@@ -120,9 +144,9 @@ function LoadedEditor({
     },
   })
   return (
-    <div className="flex flex-1 flex-col">
-      {editable && <EditorToolbar editor={editor} status={status} />}
-      <EditorContent editor={editor} className="flex flex-1 flex-col" />
+    <div className="flex flex-col gap-2">
+      {editable && <EditorToolbar editor={editor} />}
+      <EditorContent editor={editor} />
     </div>
   )
 }

@@ -89,10 +89,4 @@ describe('EditorToolbar', () => {
       expect(fireEvent.mouseDown(button)).toBe(false)
     }
   })
-
-  it('shows the connection status at the end of the bar', () => {
-    editor = new Editor({ extensions: [StarterKit] })
-    render(<EditorToolbar editor={editor} status={<span>Conectado</span>} />)
-    expect(screen.getByRole('toolbar', { name: 'Formatação' })).toHaveTextContent('Conectado')
-  })
 })

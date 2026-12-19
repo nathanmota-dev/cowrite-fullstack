@@ -1,5 +1,5 @@
 import type { TDocumentResponse } from '@cowrite/contracts'
-import { act, fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as Y from 'yjs'
@@ -69,11 +69,14 @@ async function FOpenPage(VRole: TDocumentResponse['role'] = 'owner') {
   )
   await waitFor(() => expect(VSockets.all).toHaveLength(1))
   expect(screen.queryByLabelText('Conteúdo do documento')).toBeNull()
-  expect(screen.getByLabelText('Carregando conteúdo')).toBeInTheDocument()
+  expect(screen.getByRole('status', { name: 'Carregando conteúdo' })).toHaveTextContent(
+    'Carregando…',
+  )
   act(() => {
     FHandshake(VRole)
   })
   await screen.findByLabelText('Conteúdo do documento')
+  expect(screen.queryByText('Carregando…')).not.toBeInTheDocument()
   return VPage
 }
 
@@ -141,14 +144,46 @@ describe('DocumentPage', () => {
     expect(FRenameDocument).not.toHaveBeenCalled()
   })
 
-  it('shows the owner the delete action', async () => {
+  it('submits the changed title once when Enter is followed by blur before the save completes', async () => {
+    vi.mocked(FGetDocument).mockResolvedValue(VDocument)
+    let FCompleteSave!: (VResult: TDocumentResponse) => void
+    vi.mocked(FRenameDocument).mockReturnValue(
+      new Promise((FResolve) => {
+        FCompleteSave = FResolve
+      }),
+    )
+
+    await FRenderWithProviders(
+      <DocumentPage documentId={VDocument.id} userId={VDocument.ownerId} />,
+    )
+    const VInput = await screen.findByLabelText('Título do documento')
+    fireEvent.change(VInput, { target: { value: 'Plano final' } })
+    const VForm = VInput.closest('form')
+    if (!VForm) throw new Error('Missing document title form')
+    fireEvent.submit(VForm)
+    await waitFor(() => expect(FRenameDocument).toHaveBeenCalledTimes(1))
+    await act(async () => {
+      fireEvent.blur(VInput)
+    })
+
+    expect(FRenameDocument).toHaveBeenCalledTimes(1)
+    await act(async () => FCompleteSave({ ...VDocument, title: 'Plano final' }))
+  })
+
+  it('shows the owner the document actions beside the link back to the list', async () => {
     vi.mocked(FGetDocument).mockResolvedValue(VDocument)
 
     await FRenderWithProviders(
       <DocumentPage documentId={VDocument.id} userId={VDocument.ownerId} />,
     )
 
-    expect(await screen.findByRole('button', { name: 'Apagar' })).toBeInTheDocument()
+    const VMain = within(screen.getByRole('main'))
+    expect(await VMain.findByRole('button', { name: 'Apagar' })).toBeInTheDocument()
+    expect(VMain.getByRole('button', { name: 'Compartilhar' })).toBeInTheDocument()
+    expect(VMain.getByRole('link', { name: 'Meus documentos' })).toBeInTheDocument()
+    expect(within(screen.getByRole('banner')).getAllByRole('button')).toEqual([
+      screen.getByRole('button', { name: 'Sair' }),
+    ])
   })
 
   it('shows "not found" for a document the person cannot access', async () => {
@@ -276,7 +311,9 @@ describe('DocumentPage', () => {
         VSocket.receive({ type: 'presence', users: [VMe, VVisitor] })
       })
       expect(
-        screen.getByRole('img', { name: 'No documento: Você e Coelho Anônimo' }),
+        within(screen.getByRole('banner')).getByRole('img', {
+          name: 'No documento: Você e Coelho Anônimo',
+        }),
       ).toBeInTheDocument()
 
       act(() => VSocket.receive({ type: 'presence', users: [VMe] }))
@@ -299,12 +336,14 @@ describe('DocumentPage', () => {
       expect(screen.getByLabelText('Conteúdo do documento')).toBeInTheDocument()
     })
 
-    it('shows the connection by the role to who only reads', async () => {
+    it('shows who only reads a notice only when the connection drops', async () => {
       vi.mocked(FGetDocument).mockResolvedValue({ ...VDocument, role: 'viewer' })
       await FOpenPage('viewer')
 
       expect(screen.queryByRole('toolbar')).toBeNull()
-      expect(screen.getByRole('status')).toHaveTextContent('Conectado')
+      expect(screen.getByRole('status')).toBeEmptyDOMElement()
+      act(() => VSockets.last().lose())
+      expect(await screen.findByText('Reconectando…', {}, { timeout: 3000 })).toBeInTheDocument()
     })
 
     it('keeps the editor and its local changes when the API goes away', async () => {
@@ -323,7 +362,7 @@ describe('DocumentPage', () => {
       expect(screen.getByLabelText('Conteúdo do documento')).toBeInTheDocument()
       fireEvent.click(screen.getByRole('button', { name: 'Título 1' }))
       // A short drop does not blink: the indicator changes only if the drop lasts.
-      expect(screen.getByRole('status')).toHaveTextContent('Conectado')
+      expect(screen.getByRole('status')).toBeEmptyDOMElement()
       expect(await screen.findByText('Reconectando…', {}, { timeout: 3000 })).toBeInTheDocument()
       expect(screen.getByLabelText('Conteúdo do documento').querySelector('h1')).toBeTruthy()
     })
