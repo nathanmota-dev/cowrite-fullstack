@@ -8,12 +8,23 @@ const VBase = z.object({ instanceId: z.uuid() })
 const VEvent = z.discriminatedUnion('type', [
   VBase.extend({ type: z.literal('presence'), users: z.array(VPresenceUserSchema) }),
   VBase.extend({ type: z.literal('sync'), frame: z.string() }),
+  VBase.extend({ type: z.literal('awareness'), update: z.base64() }),
   VBase.extend({ type: z.literal('request') }),
   VBase.extend({ type: z.literal('permission') }),
 ])
 type TEvent = z.infer<typeof VEvent>
-function FChannels(VId: string): [string, string, string] {
-  return [`doc:${VId}:presence`, `perm:${VId}`, `doc:${VId}:sync`]
+type TChannel = 'presence' | 'permission' | 'sync' | 'awareness'
+function FChannels(VId: string): Record<TChannel, string> {
+  return {
+    presence: `doc:${VId}:presence`,
+    permission: `perm:${VId}`,
+    sync: `doc:${VId}:sync`,
+    awareness: `doc:${VId}:awareness`,
+  }
+}
+/** `request` asks the other instances for their state: it goes with the avatars. */
+function FChannelOf(VType: TEvent['type']): TChannel {
+  return VType === 'request' ? 'presence' : VType
 }
 
 export function FRedisBus(
@@ -42,15 +53,10 @@ export function FRedisBus(
     })
   }
   VSubscriber.on('message', (VChannel, VData) => {
-    const VPermission = VChannel.startsWith('perm:')
     const VDocumentId = VChannel.split(':')[1]
     try {
       const VMessage = VEvent.parse(JSON.parse(VData))
-      if (
-        !VDocumentId ||
-        VChannel.endsWith(':sync') !== (VMessage.type === 'sync') ||
-        VPermission !== (VMessage.type === 'permission')
-      )
+      if (!VDocumentId || FChannels(VDocumentId)[FChannelOf(VMessage.type)] !== VChannel)
         throw new Error()
       if (VMessage.instanceId !== VId) VReceive(VDocumentId, VMessage)
     } catch {
@@ -60,23 +66,21 @@ export function FRedisBus(
   return {
     async subscribe(VDocumentId: string) {
       if (VSubscriber.status !== 'ready') return
-      await VSubscriber.subscribe(...FChannels(VDocumentId)).catch(FError)
+      await VSubscriber.subscribe(...Object.values(FChannels(VDocumentId))).catch(FError)
     },
     unsubscribe(VDocumentId: string) {
       if (VSubscriber.status === 'ready')
-        void VSubscriber.unsubscribe(...FChannels(VDocumentId)).catch(FError)
+        void VSubscriber.unsubscribe(...Object.values(FChannels(VDocumentId))).catch(FError)
     },
     publish(
       VDocumentId: string,
       VMessage: Omit<TEvent, 'instanceId'> & {
         users?: z.infer<typeof VPresenceUserSchema>[]
         frame?: string
+        update?: string
       },
     ) {
-      const VChannel =
-        FChannels(VDocumentId)[
-          VMessage.type === 'permission' ? 1 : VMessage.type === 'sync' ? 2 : 0
-        ]
+      const VChannel = FChannels(VDocumentId)[FChannelOf(VMessage.type)]
       void VPublisher.publish(VChannel, JSON.stringify({ ...VMessage, instanceId: VId })).catch(
         FError,
       )

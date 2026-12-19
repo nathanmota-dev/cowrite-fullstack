@@ -112,6 +112,8 @@ sum(cowrite_collab_active_rooms{service_name="cowrite-api"})
 # Prometheus: contadores de negócio
 cowrite_documents_created_total
 cowrite_collab_updates_received_total
+cowrite_collab_rate_limited_total
+cowrite_collab_rate_limit_closed_total
 cowrite_sharing_members_invited_total
 cowrite_sharing_links_created_total
 ```
@@ -162,6 +164,8 @@ Configuração em `server/api/src/common/telemetry/` (`sdk.ts`, `fastify-telemet
   - `cowrite_documents_renamed_total`
   - `cowrite_documents_deleted_total`
   - `cowrite_collab_updates_received_total`, `cowrite_collab_updates_denied_total` e `cowrite_collab_batch_duration_seconds`
+  - `cowrite_collab_rate_limited_total` (`kind`: `sync` | `awareness`): mensagens descartadas pelo rate limit por conexão
+  - `cowrite_collab_rate_limit_closed_total`: conexões fechadas com `4429` por ficarem acima do limite por 5 s
   - `cowrite_sharing_members_invited_total` (`role`)
   - `cowrite_sharing_members_role_updated_total` (`role`)
   - `cowrite_sharing_members_removed_total` (`removal_type`: `owner` | `self`)
@@ -176,7 +180,7 @@ Configuração em `server/api/src/common/telemetry/` (`sdk.ts`, `fastify-telemet
 
 Todo log do Pino (`request.log` e `VAppLogger`) sai no `stdout` em JSON e é encaminhado via OTLP para o Loki, levando `trace_id` e `span_id` do span ativo (inclusive `incoming request`, eventos de domínio, erros e `request completed`).
 
-A colaboração registra `collab connection opened`, `collab connection refused` (com `reason`) e `collab connection closed` (com `closeCode`: `1001` é a instância encerrando, `1006` é queda sem despedida, como a do heartbeat). Nenhuma leva o token de `?link=`.
+A colaboração registra `collab connection opened`, `collab connection refused` (com `reason`), `collab connection rate limited` (com `kind`, antes de fechar com `4429`) e `collab connection closed` (com `closeCode`: `1001` é a instância encerrando, `1006` é queda sem despedida, como a do heartbeat, `4429` é o rate limit). Nenhuma leva o token de `?link=`.
 
 ## Dados sensíveis
 

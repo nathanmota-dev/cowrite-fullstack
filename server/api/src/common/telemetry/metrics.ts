@@ -35,6 +35,8 @@ interface ITelemetryInstruments {
   updates: Counter
   denied: Counter
   batchDuration: Histogram
+  rateLimited: Counter
+  rateLimitClosed: Counter
   membersInvited: Counter
   membersRoleUpdated: Counter
   membersRemoved: Counter
@@ -87,6 +89,12 @@ function FGetInstruments(): ITelemetryInstruments {
     updates: VMeter.createCounter('cowrite.collab.updates_received'),
     denied: VMeter.createCounter('cowrite.collab.updates_denied'),
     batchDuration: VMeter.createHistogram('cowrite.collab.batch_duration', { unit: 's' }),
+    rateLimited: VMeter.createCounter('cowrite.collab.rate_limited', {
+      description: 'Collaboration messages dropped by the per-connection rate limit.',
+    }),
+    rateLimitClosed: VMeter.createCounter('cowrite.collab.rate_limit_closed', {
+      description: 'Collaboration connections closed with 4429 for staying over the limit.',
+    }),
     membersInvited: VMeter.createCounter('cowrite.sharing.members_invited', {
       description: 'Number of document member invitations.',
     }),
@@ -223,4 +231,13 @@ export function FCountUpdate(VAllowed: boolean) {
 
 export function FRecordBatch(VSeconds: number) {
   FGetInstruments().batchDuration.record(VSeconds)
+}
+
+/** A message over the connection's limit, by kind: `sync` or `awareness`. */
+export function FCountRateLimited(VKind: 'sync' | 'awareness') {
+  FGetInstruments().rateLimited.add(1, { kind: VKind })
+}
+
+export function FCountRateLimitClosed() {
+  FGetInstruments().rateLimitClosed.add(1)
 }

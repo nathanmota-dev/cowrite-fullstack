@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { VDocumentRoleSchema } from '../enums/document-role'
-export const VCollabCloseCodes = { AccessRevoked: 4403 } as const
+/** 4403 ends the connection for good; 4429 makes the client wait longer before reconnecting. */
+export const VCollabCloseCodes = { AccessRevoked: 4403, RateLimited: 4429 } as const
 
 /**
  * A person with the document open. Built from the session on the server; never has the email.

@@ -251,5 +251,38 @@
     & p.is-editor-empty:first-child::before {
       @apply pointer-events-none float-left h-0 text-muted-foreground content-[attr(data-placeholder)];
     }
+
+    /* The others' cursors and selections, in each person's presence color (`--caret-color`). */
+    & .collaboration-carets__caret {
+      @apply pointer-events-none relative -mx-px border-x;
+      border-color: var(--caret-color);
+      word-break: normal;
+    }
+    & .collaboration-carets__label {
+      @apply absolute bottom-full -left-px rounded-sm rounded-bl-none px-1.5 py-0.5 font-sans text-xs leading-none font-semibold whitespace-nowrap text-background select-none;
+      background-color: var(--caret-color);
+      /* Shows when the cursor moves, then leaves only the bar (VCaretLabelMs). */
+      animation: caret-label 3s ease-in forwards;
+    }
+    & .collaboration-carets__selection {
+      background-color: color-mix(in oklab, var(--caret-color) 25%, transparent);
+    }
+  }
+}
+
+@keyframes caret-label {
+  0%,
+  85% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tiptap-content .collaboration-carets__label {
+    /* No fade: the name goes away at once. */
+    animation-timing-function: steps(1, end);
   }
 }

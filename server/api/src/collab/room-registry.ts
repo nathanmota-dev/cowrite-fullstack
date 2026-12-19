@@ -6,7 +6,7 @@ import { VDb } from '../db'
 import { VSession } from '../db/schema'
 import { FResolveDocumentRole } from '../documents/document-access'
 import { CUpdateBuffer, FLoadDocument } from './persistence'
-import { FStepOne } from './protocol'
+import { FAwarenessFrame, FStepOne } from './protocol'
 import { FRedisBus } from './redis-bus'
 import { CRoom, FSendMessage, type ICollabConnection } from './room'
 
@@ -43,6 +43,14 @@ export class CRoomRegistry {
             void VRoom.VOpening.then(() => this.MPublish(VId, FStepOne(VRoom.VDoc)))
 
             this.MAnnounce(VId, VRoom)
+            this.MAnnounceCursors(VId, VRoom)
+            break
+          case 'awareness':
+            try {
+              VRoom.MReceiveAwareness(Buffer.from(VMessage.update, 'base64'))
+            } catch {
+              VLog.warn('invalid Redis awareness update')
+            }
             break
           case 'presence':
             VRoom.MReceive(VMessage.instanceId, VMessage.users)
@@ -138,6 +146,16 @@ export class CRoomRegistry {
     this.VBus?.publish(VId, { type: 'presence', users: VRoom.MLocal() })
   }
 
+  /** The cursors of this instance's connections, for the instances that just opened the room. */
+  private MAnnounceCursors(VId: string, VRoom: CRoom) {
+    const VUpdate = VRoom.MAwarenessUpdate(true)
+    if (VUpdate) this.MPublishAwareness(VId, VUpdate)
+  }
+
+  private MPublishAwareness(VId: string, VUpdate: Uint8Array) {
+    this.VBus?.publish(VId, { type: 'awareness', update: Buffer.from(VUpdate).toString('base64') })
+  }
+
   private MPublish(VId: string, VFrame: Uint8Array) {
     this.VBus?.publish(VId, { type: 'sync', frame: Buffer.from(VFrame).toString('base64') })
   }
@@ -147,6 +165,7 @@ export class CRoomRegistry {
     await VRoom.VOpening
     if (this.VRooms.get(VId) !== VRoom) return
     this.MAnnounce(VId, VRoom)
+    this.MAnnounceCursors(VId, VRoom)
     this.VBus?.publish(VId, { type: 'request' })
     this.MPublish(VId, FStepOne(VRoom.VDoc))
     this.MCheckRoom(VId)
@@ -170,6 +189,7 @@ export class CRoomRegistry {
     let VRoom = this.VRooms.get(VId)
     if (!VRoom) {
       VRoom = new CRoom()
+      VRoom.VPublishAwareness = (VUpdate) => this.MPublishAwareness(VId, VUpdate)
       this.VRooms.set(VId, VRoom)
       FAdjustCollabRooms(1)
       if (this.VLog) {
@@ -192,6 +212,8 @@ export class CRoomRegistry {
         this.MAnnounce(VId, VCurrent)
         this.MCheck(VId, VConnection)
         VConnection.socket.send(FStepOne(VCurrent.VDoc))
+        const VCursors = VCurrent.MAwarenessUpdate()
+        if (VCursors) VConnection.socket.send(FAwarenessFrame(VCursors))
       })
     return VRoom
   }
@@ -211,7 +233,7 @@ export class CRoomRegistry {
     clearTimeout(VRoom.VIdle)
     this.VRooms.delete(VId)
     this.VBus?.unsubscribe(VId)
-    VRoom.VDoc.destroy()
+    VRoom.MDestroy()
     FAdjustCollabRooms(-1)
   }
 
