@@ -3,7 +3,6 @@ import {
   bigserial,
   customType,
   index,
-  jsonb,
   pgTable,
   primaryKey,
   text,
@@ -40,22 +39,6 @@ export const VDocumentsRelations = relations(VDocuments, ({ one }) => ({
 }))
 
 export type TDocumentRow = typeof VDocuments.$inferSelect
-
-/**
- * Content of a document, as the editor's JSON (`{ type: 'doc', content: [...] }`). One row per
- * document, created on the first save. Temporary: real-time collaboration replaces it with the
- * Yjs update log and snapshots.
- */
-export const VDocumentContents = pgTable('document_contents', {
-  documentId: uuid('document_id')
-    .primaryKey()
-    .references(() => VDocuments.id, { onDelete: 'cascade' }),
-  content: jsonb('content').$type<Record<string, unknown>>().notNull(),
-  updatedAt: timestamp('updated_at', { withTimezone: true })
-    .notNull()
-    .defaultNow()
-    .$onUpdate(() => new Date()),
-})
 
 const VBytea = customType<{ data: Buffer }>({ dataType: () => 'bytea' })
 

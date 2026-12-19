@@ -1,4 +1,5 @@
 import { once } from 'node:events'
+import { readFile } from 'node:fs/promises'
 import { connect, createServer, type Socket } from 'node:net'
 import type { TCreatedShareLinkResponse, TDocumentResponse, TShareRole } from '@cowrite/contracts'
 import { yDocToProsemirrorJSON } from '@tiptap/y-tiptap'
@@ -9,15 +10,8 @@ import * as Y from 'yjs'
 import { FBuildApp } from '../app'
 import { VAuth } from '../auth/auth'
 import { VEnv } from '../config/env'
-import { VDb } from '../db'
-import {
-  VDocUpdates,
-  VDocumentContents,
-  VDocuments,
-  VSession,
-  VShareLinks,
-  VUser,
-} from '../db/schema'
+import { VDb, VSql } from '../db'
+import { VDocUpdates, VDocuments, VSession, VShareLinks, VUser } from '../db/schema'
 import * as VAccess from '../documents/document-access'
 import { FMigrateContents } from '../scripts/migrate-document-contents'
 import { FCreateGuest, FCreateSignedInUser, FPostJson, VWebOrigin } from '../test/auth-helpers'
@@ -38,6 +32,13 @@ import { CRoomRegistry } from './room-registry'
 vi.mock('../lib/email/send-email', () => ({ FSendEmail: vi.fn(async () => {}) }))
 
 const VMissingId = '6f1c2b8e-2d47-4a59-9a77-0d6f6f7a9b10'
+
+async function FRunContentMigration(VFile: string): Promise<void> {
+  const VMigration = await readFile(new URL(`../../drizzle/${VFile}`, import.meta.url), 'utf8')
+  await VSql.begin(async (VTransaction) => {
+    await VTransaction.unsafe(VMigration).simple()
+  })
+}
 
 interface IPersonSession {
   cookie: string
@@ -600,7 +601,7 @@ describe('collab server', () => {
     expect(await VDb.select().from(VDocUpdates)).toHaveLength(0)
   })
 
-  it('converts rich content once and serves it over sync', async () => {
+  it('preserves rich content through conversion and blocks dropping pending legacy rows', async () => {
     const VText = { type: 'text', text: 'hello' }
     const VContent = {
       type: 'doc',
@@ -623,10 +624,34 @@ describe('collab server', () => {
         { type: 'codeBlock', attrs: { language: 'js' }, content: [VText] },
       ],
     }
-    await VDb.insert(VDocumentContents).values({ documentId: VDocument.id, content: VContent })
-    expect(await FMigrateContents(true)).toEqual({ converted: 1, skipped: 0, failed: 0 })
-    expect(await FMigrateContents(false)).toEqual({ converted: 1, skipped: 0, failed: 0 })
-    expect(await FMigrateContents(false)).toEqual({ converted: 0, skipped: 1, failed: 0 })
+    async function FInsertLegacyContent(VDocumentId: string) {
+      await VSql`insert into document_contents (document_id, content)
+        values (${VDocumentId}, ${JSON.stringify(VContent)}::jsonb)`
+    }
+
+    // Global setup applies all migrations. Recreate the legacy table to test the upgrade.
+    await FRunContentMigration('0003_document_contents.sql')
+    const VDropMigration = '0005_drop_document_contents.sql'
+    try {
+      await FInsertLegacyContent(VDocument.id)
+      expect(await FMigrateContents(true)).toEqual({ converted: 1, skipped: 0, failed: 0 })
+      expect(await FMigrateContents(false)).toEqual({ converted: 1, skipped: 0, failed: 0 })
+
+      const VPending = await FCreateDocument()
+      await FInsertLegacyContent(VPending.id)
+      await expect(FRunContentMigration(VDropMigration)).rejects.toThrow(
+        'Cannot drop document_contents while legacy documents are missing doc_updates',
+      )
+
+      expect(await FMigrateContents(false)).toEqual({ converted: 1, skipped: 1, failed: 0 })
+      expect(await FMigrateContents(false)).toEqual({ converted: 0, skipped: 2, failed: 0 })
+      await FRunContentMigration(VDropMigration)
+      const [VTable] = await VSql`select to_regclass('document_contents') as "legacyTable"`
+      expect(VTable).toEqual({ legacyTable: null })
+      expect(await VDb.select().from(VDocUpdates)).toHaveLength(2)
+    } finally {
+      await VSql`drop table if exists document_contents`
+    }
     const VA = await FOpen(VDocumentUrl, { cookie: VAna.cookie })
     await VA.synced
     expect(yDocToProsemirrorJSON(VA.doc, 'default')).toMatchObject(VContent)

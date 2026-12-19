@@ -5,7 +5,7 @@ import { prosemirrorJSONToYDoc } from '@tiptap/y-tiptap'
 import { eq } from 'drizzle-orm'
 import * as Y from 'yjs'
 import { VDb, VSql } from '../db'
-import { VDocUpdates, VDocumentContents } from '../db/schema'
+import { VDocUpdates } from '../db/schema'
 
 // Keep this in step with VExtensions in document-editor.tsx until the cutover.
 const VSchema = getSchema([
@@ -23,7 +23,9 @@ const VSchema = getSchema([
 
 export async function FMigrateContents(VDryRun: boolean) {
   const VCounts = { converted: 0, skipped: 0, failed: 0 }
-  const VRows = await VDb.select().from(VDocumentContents)
+  const VRows = await VSql<{ documentId: string; content: Record<string, unknown> }[]>`
+    select document_id as "documentId", content from document_contents
+  `
   for (const { documentId: VId, content: VContent } of VRows) {
     try {
       const [VExisting] = await VDb.select({ seq: VDocUpdates.seq })
