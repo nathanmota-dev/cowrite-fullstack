@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedFromCommit": "dabb479491d4",
+  "generatedFromCommit": "0bd534b0d8da",
   "policy": {
     "maxFileLines": 350,
     "maxFunctionLines": 100,
@@ -14,25 +14,25 @@
     "backend": {
       "coverage": {
         "statements": {
-          "covered": 1240,
-          "total": 1421
+          "covered": 1256,
+          "total": 1437
         },
         "branches": {
-          "covered": 511,
-          "total": 656
+          "covered": 522,
+          "total": 668
         },
         "functions": {
-          "covered": 332,
-          "total": 359
+          "covered": 335,
+          "total": 362
         },
         "lines": {
-          "covered": 1112,
-          "total": 1242
+          "covered": 1125,
+          "total": 1256
         }
       },
       "duplication": {
         "duplicatedLines": 39,
-        "totalLines": 4747,
+        "totalLines": 4771,
         "fragments": 5
       },
       "violations": {
