@@ -15,7 +15,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { AppHeader } from '@/features/app/app-header'
 import { ConnectionStatus } from '@/features/collab/connection-status'
 import { PresenceAvatars } from '@/features/collab/presence-avatars'
-import { FUseCollab } from '@/features/collab/use-collab'
+import { FUseCollab, type TDocumentSaveState } from '@/features/collab/use-collab'
 import { GuestBanner, type IGuest } from '@/features/sharing/guest-banner'
 import { RoleBadge } from '@/features/sharing/role-badge'
 import { ShareDialog } from '@/features/sharing/share-dialog'
@@ -47,10 +47,11 @@ export function DocumentPage({ documentId, userId, linkToken, guest }: IDocument
   const [deleting, setDeleting] = useState(false)
 
   const [sharing, setSharing] = useState(false)
+  const [titleSaveState, setTitleSaveState] = useState<TDocumentSaveState>('saved')
 
   // A refetch that fails for another reason, such as the API restarting, keeps the document on
   // screen: an error in its place would take the editor away with what was not saved yet.
-  const { users, revoked, connection, sync } = FUseCollab({
+  const { users, revoked, connection, saveState, sync } = FUseCollab({
     documentId,
     linkToken,
     enabled: !!query.data && !FIsAccessError(query.error),
@@ -109,7 +110,11 @@ export function DocumentPage({ documentId, userId, linkToken, guest }: IDocument
           <>
             <div className="grid min-w-0 grid-cols-1 gap-3">
               {VCanEdit ? (
-                <DocumentTitleInput document={document} linkToken={linkToken} />
+                <DocumentTitleInput
+                  document={document}
+                  linkToken={linkToken}
+                  onSaveStateChange={setTitleSaveState}
+                />
               ) : (
                 <h1 className="font-heading text-4xl font-semibold tracking-tight break-words">
                   {FDocumentTitle(document.title)}
@@ -120,7 +125,13 @@ export function DocumentPage({ documentId, userId, linkToken, guest }: IDocument
                 {sync.doc && <ConnectionStatus state={connection} editable={VCanEdit} />}
               </div>
             </div>
-            <DocumentEditor {...sync} editable={VCanEdit} />
+            <DocumentEditor
+              {...sync}
+              editable={VCanEdit}
+              saveState={
+                titleSaveState === 'unsaved' || saveState === 'saved' ? titleSaveState : saveState
+              }
+            />
           </>
         )}
       </main>

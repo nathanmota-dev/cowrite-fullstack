@@ -1,4 +1,4 @@
-import type { TDocumentResponse } from '@cowrite/contracts'
+import { type TDocumentResponse, VCollabTrackedUpdateFrame } from '@cowrite/contracts'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -42,7 +42,7 @@ function FRenderGuest() {
 let VSockets: ReturnType<typeof FFakeWebSockets>
 
 /** Opens the page as the owner and waits for the socket it opens. */
-function FHandshake(VRole: TDocumentResponse['role']) {
+function FHandshake(VRole: TDocumentResponse['role'], VSupportsSave = false) {
   const VSocket = VSockets.last()
   let VReady = false
   const VServer = FSync((VBytes) => {
@@ -58,6 +58,7 @@ function FHandshake(VRole: TDocumentResponse['role']) {
     VServer.receive(VFrame, true)
   })
   VSocket.receive({ type: 'role', role: VRole })
+  if (VSupportsSave) VSocket.receive({ type: 'save-support' })
   VSocket.accept()
   VServer.start()
   return VServer
@@ -219,6 +220,42 @@ describe('DocumentPage', () => {
   })
 
   describe('editor', () => {
+    it('marks local edits pending until their receipts arrive, including after reconnecting', async () => {
+      vi.mocked(FGetDocument).mockResolvedValue(VDocument)
+      await FOpenPage()
+      const VBadge = screen.getByRole('status', { name: 'Salvamento' })
+      expect(VBadge).toHaveTextContent(/^Salvo$/)
+
+      const VFirstSocket = VSockets.last()
+      act(() => VFirstSocket.receive({ type: 'save-support' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Título 1' }))
+      expect(VBadge).toHaveTextContent('Salvando…')
+      expect(
+        VFirstSocket.send.mock.calls.some(([VFrame]) => VFrame[0] === VCollabTrackedUpdateFrame),
+      ).toBe(true)
+
+      fireEvent.click(screen.getByRole('button', { name: 'Título 2' }))
+      act(() => VFirstSocket.receive({ type: 'saved', updateId: 1 }))
+      expect(VBadge).toHaveTextContent('Salvando…')
+
+      act(() => VFirstSocket.lose())
+      expect(VBadge).toHaveTextContent('Não salvo')
+      act(() => window.dispatchEvent(new Event('online')))
+      const VNewSocket = VSockets.last()
+      expect(VNewSocket).not.toBe(VFirstSocket)
+      act(() => FHandshake('owner', true))
+      await waitFor(() =>
+        expect(
+          VNewSocket.send.mock.calls.some(
+            ([VFrame]) => VFrame[0] === VCollabTrackedUpdateFrame && VFrame[1] === 2,
+          ),
+        ).toBe(true),
+      )
+      expect(VBadge).toHaveTextContent('Salvando…')
+      act(() => VNewSocket.receive({ type: 'saved', updateId: 2 }))
+      expect(VBadge).toHaveTextContent(/^Salvo$/)
+    })
+
     it.each([
       ['owner', true],
       ['editor', true],
@@ -341,7 +378,7 @@ describe('DocumentPage', () => {
       await FOpenPage('viewer')
 
       expect(screen.queryByRole('toolbar')).toBeNull()
-      expect(screen.getByRole('status')).toBeEmptyDOMElement()
+      expect(screen.getByRole('status', { name: 'Conexão' })).toBeEmptyDOMElement()
       act(() => VSockets.last().lose())
       expect(await screen.findByText('Reconectando…', {}, { timeout: 3000 })).toBeInTheDocument()
     })
@@ -362,7 +399,7 @@ describe('DocumentPage', () => {
       expect(screen.getByLabelText('Conteúdo do documento')).toBeInTheDocument()
       fireEvent.click(screen.getByRole('button', { name: 'Título 1' }))
       // A short drop does not blink: the indicator changes only if the drop lasts.
-      expect(screen.getByRole('status')).toBeEmptyDOMElement()
+      expect(screen.getByRole('status', { name: 'Conexão' })).toBeEmptyDOMElement()
       expect(await screen.findByText('Reconectando…', {}, { timeout: 3000 })).toBeInTheDocument()
       expect(screen.getByLabelText('Conteúdo do documento').querySelector('h1')).toBeTruthy()
     })

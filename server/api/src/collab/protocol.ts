@@ -1,3 +1,4 @@
+import { VCollabTrackedUpdateFrame, VCollabUpdateIdSchema } from '@cowrite/contracts'
 import * as D from 'lib0/decoding'
 import * as E from 'lib0/encoding'
 import * as Sync from 'y-protocols/sync'
@@ -37,9 +38,19 @@ export function FAwarenessFrame(VUpdate: Uint8Array) {
 /** What a frame carries, from its first number. Anything else is an invalid frame. */
 export function FFrameKind(VFrame: Uint8Array): TFrameKind {
   const VType = VFrame[0]
-  if (VType === VMessageType.Sync) return 'sync'
+  if (VType === VMessageType.Sync || VType === VCollabTrackedUpdateFrame) return 'sync'
   if (VType === VMessageType.Awareness) return 'awareness'
   throw new Error('Invalid frame')
+}
+
+/** Reads a client update that needs a receipt once it is stored. */
+export function FReadTrackedUpdate(VFrame: Uint8Array) {
+  const VDecoder = D.createDecoder(VFrame)
+  if (D.readVarUint(VDecoder) !== VCollabTrackedUpdateFrame) throw new Error('Invalid frame')
+  const VId = VCollabUpdateIdSchema.parse(D.readVarUint(VDecoder))
+  const VUpdate = D.readVarUint8Array(VDecoder)
+  if (D.hasContent(VDecoder)) throw new Error('Trailing bytes')
+  return { id: VId, update: VUpdate }
 }
 
 export function FReadSync(

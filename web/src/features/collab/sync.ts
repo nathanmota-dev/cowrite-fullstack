@@ -15,7 +15,10 @@ function FEncoder() {
   return VEncoder
 }
 
-export function FSync(VSend: (VFrame: Uint8Array, VLocalEdit?: boolean) => void) {
+export function FSync(
+  VSend: (VFrame: Uint8Array, VLocalEdit?: boolean) => void,
+  VOnLocalEdit?: () => void,
+) {
   const VDoc = new Y.Doc()
   let VQueued: Uint8Array[] = []
   let VTimer: ReturnType<typeof setTimeout> | undefined
@@ -36,6 +39,7 @@ export function FSync(VSend: (VFrame: Uint8Array, VLocalEdit?: boolean) => void)
   VDoc.on('update', (VUpdate: Uint8Array, VOrigin: unknown) => {
     if (VOrigin === VSend) return
     VQueued.push(VUpdate)
+    VOnLocalEdit?.()
     // The first edit after a pause goes right away.
     if (VTimer === undefined) FFlush()
   })

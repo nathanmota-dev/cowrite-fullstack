@@ -8,6 +8,7 @@ import { useEffect, useRef } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 import { FieldError } from '@/components/ui/field'
+import type { TDocumentSaveState } from '@/features/collab/use-collab'
 import { FUseRenameDocument } from './document-queries'
 import { FDocumentErrorMessage } from './documents-error'
 
@@ -15,26 +16,41 @@ interface IDocumentTitleInputProps {
   document: TDocumentResponse
   /** Token of the share link the person entered by. */
   linkToken?: string
+  onSaveStateChange: (state: TDocumentSaveState) => void
 }
 
 /**
  * The document title as an inline field: saves on Enter or when it loses focus, only when the
  * title changed. For people with the editor role or higher.
  */
-export function DocumentTitleInput({ document, linkToken }: IDocumentTitleInputProps) {
+export function DocumentTitleInput({
+  document,
+  linkToken,
+  onSaveStateChange,
+}: IDocumentTitleInputProps) {
   const renameDocument = FUseRenameDocument(linkToken)
   const pendingTitle = useRef<TUpdateDocumentRequest | null>(null)
   const form = useForm<TUpdateDocumentRequest>({
     resolver: zodResolver(VUpdateDocumentRequestSchema),
     defaultValues: { title: document.title },
   })
+  const { isDirty } = form.formState
+  const saveState = renameDocument.isPending ? 'saving' : isDirty ? 'unsaved' : 'saved'
+
+  useEffect(() => {
+    onSaveStateChange(saveState)
+  }, [onSaveStateChange, saveState])
 
   useEffect(() => {
     form.reset({ title: document.title })
   }, [document.title, form])
 
   async function onSubmit(VValues: TUpdateDocumentRequest) {
-    if (VValues.title === document.title || VValues.title === pendingTitle.current?.title) return
+    if (VValues.title === pendingTitle.current?.title) return
+    if (VValues.title === document.title) {
+      form.reset({ title: document.title })
+      return
+    }
     pendingTitle.current = VValues
     try {
       await renameDocument.mutateAsync({ id: document.id, ...VValues })

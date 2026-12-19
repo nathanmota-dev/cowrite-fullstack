@@ -12,6 +12,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { FCaretRenderer } from '@/features/collab/collab-carets'
+import type { TDocumentSaveState } from '@/features/collab/use-collab'
 import { cn } from '@/lib/utils'
 import { EditorToolbar } from './editor-toolbar'
 
@@ -36,9 +37,17 @@ interface IDocumentEditorProps {
   failed: boolean
   retry: () => void
   editable: boolean
+  saveState: TDocumentSaveState
 }
 
-export function DocumentEditor({ doc, awareness, failed, retry, editable }: IDocumentEditorProps) {
+export function DocumentEditor({
+  doc,
+  awareness,
+  failed,
+  retry,
+  editable,
+  saveState,
+}: IDocumentEditorProps) {
   if (doc && awareness)
     return (
       <LoadedEditor
@@ -46,6 +55,7 @@ export function DocumentEditor({ doc, awareness, failed, retry, editable }: IDoc
         doc={doc}
         awareness={awareness}
         editable={editable}
+        saveState={saveState}
       />
     )
   if (!failed) {
@@ -107,10 +117,12 @@ function LoadedEditor({
   doc,
   awareness,
   editable,
+  saveState,
 }: {
   doc: Doc
   awareness: Awareness
   editable: boolean
+  saveState: TDocumentSaveState
 }) {
   const [carets] = useState(() => FCaretRenderer(awareness))
   useEffect(() => carets.watch(), [carets])
@@ -145,7 +157,7 @@ function LoadedEditor({
   })
   return (
     <div className="flex flex-col gap-2">
-      {editable && <EditorToolbar editor={editor} />}
+      {editable && <EditorToolbar editor={editor} saveState={saveState} />}
       <EditorContent editor={editor} />
     </div>
   )

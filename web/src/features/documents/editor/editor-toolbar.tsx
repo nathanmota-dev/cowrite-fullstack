@@ -15,10 +15,12 @@ import {
   Undo2Icon,
 } from 'lucide-react'
 import type { MouseEvent, ReactNode } from 'react'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 import { Toggle } from '@/components/ui/toggle'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import type { TDocumentSaveState } from '@/features/collab/use-collab'
 
 const VIsMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 const VMod = VIsMac ? '⌘' : 'Ctrl'
@@ -88,6 +90,12 @@ const VFormatGroups: IFormat[][] = [
 ]
 
 const VAllFormats = VFormatGroups.flat()
+const VSaveLabels: Record<TDocumentSaveState, string> = {
+  saved: 'Salvo',
+  saving: 'Salvando…',
+  unsaved: 'Não salvo',
+  unconfirmed: 'Sem confirmação',
+}
 
 /** Keeps the editor's focus and cursor when a toolbar button is pressed with the mouse. */
 function keepEditorFocus(event: MouseEvent<HTMLButtonElement>) {
@@ -117,7 +125,13 @@ function Hint({
  * Fixed formatting bar above the editor, for people who can edit. Each button shows its
  * keyboard or Markdown shortcut in a tooltip.
  */
-export function EditorToolbar({ editor }: { editor: Editor }) {
+export function EditorToolbar({
+  editor,
+  saveState = 'saved',
+}: {
+  editor: Editor
+  saveState?: TDocumentSaveState
+}) {
   const state = useEditorState({
     editor,
     selector: ({ editor: VEditor }) => ({
@@ -178,6 +192,14 @@ export function EditorToolbar({ editor }: { editor: Editor }) {
             })}
           </div>
         ))}
+        <Badge
+          role="status"
+          aria-label="Salvamento"
+          variant={saveState === 'unsaved' ? 'destructive' : 'outline'}
+          className="ml-auto"
+        >
+          {VSaveLabels[saveState]}
+        </Badge>
       </div>
     </TooltipProvider>
   )

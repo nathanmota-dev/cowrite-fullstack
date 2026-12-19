@@ -45,6 +45,7 @@ function FRender(VSetup: ReturnType<typeof FSetup>, VEditable: boolean) {
       doc={VSetup.doc}
       awareness={VSetup.awareness}
       editable={VEditable}
+      saveState="saved"
       failed={false}
       retry={() => {}}
     />,

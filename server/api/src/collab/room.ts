@@ -1,4 +1,9 @@
-import type { TCollabServerMessage, TDocumentRole, TPresenceUser } from '@cowrite/contracts'
+import {
+  type TCollabServerMessage,
+  type TDocumentRole,
+  type TPresenceUser,
+  VCollabTrackedUpdateFrame,
+} from '@cowrite/contracts'
 import { WebSocket } from 'ws'
 import {
   Awareness,
@@ -15,6 +20,7 @@ import {
   FEncodeAwareness,
   FReadAwarenessFrame,
   FReadSync,
+  FReadTrackedUpdate,
   FUpdate,
 } from './protocol'
 
@@ -55,6 +61,11 @@ export interface ICollabConnection {
 interface IPerson {
   user: TPresenceUser
   connections: Set<ICollabConnection>
+}
+
+interface ITrackedOrigin {
+  connection: ICollabConnection
+  integrated?: Uint8Array
 }
 
 /**
@@ -174,30 +185,51 @@ export class CRoom {
   }
 
   MBind(VPublish: (VFrame: Uint8Array) => void) {
-    this.VDoc.on('update', (VUpdate: Uint8Array, VOrigin: ICollabConnection | null) => {
-      const VFrame = FUpdate(VUpdate)
-      for (const VPeer of this.MConnections()) {
-        if (VPeer !== VOrigin && VPeer.socket.readyState === WebSocket.OPEN)
-          VPeer.socket.send(VFrame)
-      }
-      if (VOrigin) {
-        this.VBuffer?.MAdd(VUpdate)
-        VPublish(VFrame)
-      }
-    })
+    this.VDoc.on(
+      'update',
+      (VUpdate: Uint8Array, VOrigin: ICollabConnection | ITrackedOrigin | null) => {
+        const VPeerSource = VOrigin && 'connection' in VOrigin ? VOrigin.connection : VOrigin
+        const VFrame = FUpdate(VUpdate)
+        for (const VPeer of this.MConnections()) {
+          if (VPeer !== VPeerSource && VPeer.socket.readyState === WebSocket.OPEN)
+            VPeer.socket.send(VFrame)
+        }
+        if (VOrigin) {
+          if ('connection' in VOrigin) VOrigin.integrated = VUpdate
+          else this.VBuffer?.MAdd(VUpdate)
+          VPublish(VFrame)
+        }
+      },
+    )
   }
 
   MRead(VFrame: Uint8Array, VConnection: ICollabConnection | null) {
-    return FReadSync(this.VDoc, VFrame, VConnection, () => {
-      if (!VConnection) return true
-      const VAllowed = VConnection.role === 'editor' || VConnection.role === 'owner'
-      FCountUpdate(VAllowed)
-      if (!VAllowed && !this.VDenied.has(VConnection)) {
-        this.VDenied.add(VConnection)
-        FSendMessage(VConnection, { type: 'permission-denied', reason: 'read-only' })
-      }
-      return VAllowed
-    })
+    if (VConnection && VFrame[0] === VCollabTrackedUpdateFrame) {
+      const { id: VId, update: VUpdate } = FReadTrackedUpdate(VFrame)
+      if (!this.MCanEdit(VConnection)) return
+      const VOrigin: ITrackedOrigin = { connection: VConnection }
+      Y.applyUpdate(this.VDoc, VUpdate, VOrigin)
+      // A replay may already be in room memory. Its receipt still requires a committed write.
+      // Include pending changes that this update allowed Yjs to integrate as well.
+      this.VBuffer?.MAdd(
+        VUpdate,
+        () => FSendMessage(VConnection, { type: 'saved', updateId: VId }),
+        VOrigin.integrated,
+      )
+      return
+    }
+    return FReadSync(this.VDoc, VFrame, VConnection, () => this.MCanEdit(VConnection))
+  }
+
+  private MCanEdit(VConnection: ICollabConnection | null) {
+    if (!VConnection) return true
+    const VAllowed = VConnection.role === 'editor' || VConnection.role === 'owner'
+    FCountUpdate(VAllowed)
+    if (!VAllowed && !this.VDenied.has(VConnection)) {
+      this.VDenied.add(VConnection)
+      FSendMessage(VConnection, { type: 'permission-denied', reason: 'read-only' })
+    }
+    return VAllowed
   }
 
   private readonly VRemote = new Map<string, { users: TPresenceUser[]; seen: number }>()

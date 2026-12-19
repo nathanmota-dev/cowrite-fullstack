@@ -1,5 +1,7 @@
-import type { TDocumentResponse } from '@cowrite/contracts'
+import { type TDocumentResponse, VCollabTrackedUpdateFrame } from '@cowrite/contracts'
+import * as E from 'lib0/encoding'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as Y from 'yjs'
 import { FBuildApp } from '../app'
 import { VDb } from '../db'
 import { FCreateSignedInUser, FPostJson } from '../test/auth-helpers'
@@ -125,6 +127,43 @@ describe('collaboration with Redis disabled', () => {
     const VBack = await FConnect(VNewUrl, { cookie: VOwner.cookie, doc: VClient.doc })
     await VBack.synced
     await vi.waitFor(() => expect(VFresh.doc.getText().toString()).toBe('saved offline'))
+  })
+
+  it('confirms tracked updates only after writing and also confirms idempotent replays', async () => {
+    const { id: VId, owner: VOwner, url: VUrl } = await FSetup()
+    const VClient = await FConnect(VUrl, { cookie: VOwner.cookie })
+    const VObserver = await FConnect(VUrl, { cookie: VOwner.cookie })
+    await Promise.all([VClient.synced, VObserver.synced])
+    expect(VClient.messages).toContainEqual({ type: 'save-support' })
+
+    const VDoc = new Y.Doc()
+    VDoc.getText().insert(0, 'tracked')
+    const VUpdate = Y.encodeStateAsUpdate(VDoc)
+    VDoc.destroy()
+    const FSendTracked = (VUpdateId: number) => {
+      const VEncoder = E.createEncoder()
+      E.writeVarUint(VEncoder, VCollabTrackedUpdateFrame)
+      E.writeVarUint(VEncoder, VUpdateId)
+      E.writeVarUint8Array(VEncoder, VUpdate)
+      VClient.socket.send(E.toUint8Array(VEncoder))
+    }
+    const VWrite = vi.spyOn(VDb, 'transaction').mockRejectedValueOnce(new Error('write failed'))
+    FSendTracked(1)
+    await vi.waitFor(() => expect(VObserver.doc.getText().toString()).toBe('tracked'))
+    await vi.waitFor(() => expect(VWrite).toHaveBeenCalledTimes(1))
+    expect(VClient.messages).not.toContainEqual({ type: 'saved', updateId: 1 })
+    await vi.waitFor(
+      () => expect(VClient.messages).toContainEqual({ type: 'saved', updateId: 1 }),
+      { timeout: 3000 },
+    )
+    expect((await FLoadDocument(VId)).getText().toString()).toBe('tracked')
+
+    FSendTracked(2)
+    await vi.waitFor(
+      () => expect(VClient.messages).toContainEqual({ type: 'saved', updateId: 2 }),
+      { timeout: 3000 },
+    )
+    expect((await FLoadDocument(VId)).getText().toString()).toBe('tracked')
   })
 
   it('keeps an idle room until the last edit is persisted after a write failure', async () => {

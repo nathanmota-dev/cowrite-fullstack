@@ -162,6 +162,7 @@ function FOpenConnection(
   FAdjustCollabConnections(1)
   VApp.log.info(VLogFields, 'collab connection opened')
   FSendMessage(VConnection, { type: 'role', role: VConnection.role })
+  FSendMessage(VConnection, { type: 'save-support' })
   const VRoom = VRooms.MJoin(VDocumentId, VConnection)
   const VLimit = new CConnectionRateLimit(VConnection.isAnonymous, VRateLimitOptions)
   let VResyncTimer: NodeJS.Timeout | undefined

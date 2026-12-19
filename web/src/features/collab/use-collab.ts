@@ -13,9 +13,11 @@ import { FAwareness } from './awareness'
 import { CCollabSocket } from './collab-socket'
 import { CPendingEdits, FWarnBeforeUnload } from './pending-edits'
 import { FSync } from './sync'
+import { CTrackedUpdates, FEncodeTrackedUpdate } from './tracked-updates'
 
 /** What the page shows about the connection. */
 export type TConnectionState = 'connecting' | 'connected' | 'reconnecting' | 'offline'
+export type TDocumentSaveState = 'saved' | 'saving' | 'unsaved' | 'unconfirmed'
 
 interface IUseCollabOptions {
   documentId: string
@@ -38,6 +40,8 @@ export function FUseCollab({
   const [VState, FSetState] = useState<TConnectionState>('connecting')
   const [VFailed, FSetFailed] = useState(false)
   const [VConnected, FSetConnected] = useState(false)
+  const [VSavePending, FSetSavePending] = useState(false)
+  const [VSaveSupported, FSetSaveSupported] = useState(false)
   const VRetry = useRef<() => void>(() => {})
 
   const [VRevoked, FSetRevoked] = useState(false)
@@ -52,6 +56,8 @@ export function FUseCollab({
         state: FSetState,
         failed: FSetFailed,
         connected: FSetConnected,
+        savePending: FSetSavePending,
+        saveSupported: FSetSaveSupported,
         revoked: () => FSetRevoked(true),
         users: FSetUsers,
         retry: (VRetryNow) => {
@@ -61,10 +67,14 @@ export function FUseCollab({
     )
   }, [VDocumentId, VLinkToken, VEnabled, VQueryClient, VRevoked])
 
+  let VSaveState: TDocumentSaveState = 'saved'
+  if (VSavePending) VSaveState = !VConnected ? 'unsaved' : VSaveSupported ? 'saving' : 'unconfirmed'
+
   return {
     users: VUsers,
     revoked: VRevoked,
     connection: VState,
+    saveState: VSaveState,
     sync: {
       doc: VSession?.doc,
       awareness: VSession?.awareness,
@@ -87,6 +97,8 @@ interface ICollabReport {
   state: (VState: TConnectionState) => void
   failed: (VFailed: boolean) => void
   connected: (VConnected: boolean) => void
+  savePending: (VPending: boolean) => void
+  saveSupported: (VSupported: boolean) => void
   revoked: () => void
   users: (VUsers: TPresenceUser[]) => void
   retry: (VRetryNow: () => void) => void
@@ -104,16 +116,29 @@ function FConnectCollab(VTarget: ICollabTarget, VReport: ICollabReport): () => v
   let VEditable = false
   let VDirty = false
   let VHasConnected = false
+  let VSupportsSave = false
+  let VEverSupportedSave = false
   const VPending = new CPendingEdits()
+  const VTracked = new CTrackedUpdates((VId, VFrame) => {
+    const VPayload = VSupportsSave ? FEncodeTrackedUpdate(VId, VFrame) : VFrame
+    const VSent = VSocket.MSend(VPayload)
+    VPending.MRecord(VPayload, true, VSent)
+    return VSent
+  })
   const FSend = (VFrame: Uint8Array, VLocalEdit = false) => {
     if (VLocalEdit) {
-      if (!VEditable) return
-      VDirty = true
+      if (VEditable) VTracked.MAdd(VFrame)
+      return
     }
-    VPending.MRecord(VFrame, VLocalEdit, VSocket.MSend(VFrame))
+    VPending.MRecord(VFrame, false, VSocket.MSend(VFrame))
+  }
+  const FLocalEdit = () => {
+    if (!VEditable) return
+    VDirty = true
+    VReport.savePending(true)
   }
   const VCursorChannel = { send: (VFrame: Uint8Array) => VSocket.MSend(VFrame) }
-  let VSync = FSync(FSend)
+  let VSync = FSync(FSend, FLocalEdit)
   let VCursors = FAwareness(VSync.doc, VCursorChannel.send)
   let VTimer: ReturnType<typeof setTimeout> | undefined
   const FWatchLoad = () => {
@@ -123,12 +148,17 @@ function FConnectCollab(VTarget: ICollabTarget, VReport: ICollabReport): () => v
   }
   VReport.session(undefined)
   VReport.state('connecting')
+  VReport.savePending(false)
+  VReport.saveSupported(false)
   FWatchLoad()
   const VSocket: CCollabSocket = new CCollabSocket({
     documentId: VDocumentId,
     linkToken: VLinkToken,
     onBinary: (VFrame) => {
-      if (VCursors.receive(VFrame) || !VSync.receive(VFrame, VEditable)) return
+      if (VCursors.receive(VFrame)) return
+      const VSynced = VSync.receive(VFrame, VEditable)
+      if (VEditable && VSupportsSave && VFrame[0] === 0 && VFrame[1] === 0) VTracked.MReplay()
+      if (!VSynced) return
       clearTimeout(VTimer)
       VHasConnected = true
       VReport.failed(false)
@@ -138,12 +168,23 @@ function FConnectCollab(VTarget: ICollabTarget, VReport: ICollabReport): () => v
     },
     onRevoked: VReport.revoked,
     onRateLimited: FWarnRateLimited,
+    onSaveSupport: () => {
+      VSupportsSave = true
+      VEverSupportedSave = true
+      VReport.saveSupported(true)
+    },
+    onSaved: (VId) => {
+      VTracked.MConfirm(VId)
+      VReport.savePending(VTracked.MHasPending() || VSync.hasQueued())
+    },
     onRole: (VRole) => {
       const VNext = FHasMinRole(VRole, 'editor')
       if (VEditable && !VNext) {
+        VTracked.MDiscard()
+        VReport.savePending(false)
         VCursors.destroy()
         VSync.destroy()
-        VSync = FSync(FSend)
+        VSync = FSync(FSend, FLocalEdit)
         VCursors = FAwareness(VSync.doc, VCursorChannel.send)
         VReport.session(undefined)
         FWatchLoad()
@@ -161,6 +202,9 @@ function FConnectCollab(VTarget: ICollabTarget, VReport: ICollabReport): () => v
         VCursors.announce()
         return
       }
+      VTracked.MStop()
+      VSupportsSave = false
+      VReport.saveSupported(false)
       VReport.users([])
       VReport.connected(false)
       VCursors.clearOthers()
@@ -176,12 +220,17 @@ function FConnectCollab(VTarget: ICollabTarget, VReport: ICollabReport): () => v
   VSocket.MOpen()
   const FStopWarning = FWarnBeforeUnload(() => {
     VSync.flush()
-    return VPending.MHasUnsent() || VSocket.MBufferedAmount() > 0
+    return (
+      VPending.MHasUnsent() ||
+      (VEverSupportedSave && VTracked.MHasPending()) ||
+      VSocket.MBufferedAmount() > 0
+    )
   })
   return () => {
     FStopWarning()
     clearTimeout(VTimer)
     // The last batch of edits and the cursor's removal go before the socket closes.
+    VTracked.MStop()
     VSync.flush()
     VCursors.destroy()
     VSocket.MClose()

@@ -29,6 +29,8 @@ interface ICollabSocketOptions {
   onRateLimited?: () => void
   onRole?: (VRole: TDocumentRole) => void
   onPresence: (VUsers: TPresenceUser[]) => void
+  onSaveSupport?: () => void
+  onSaved?: (VUpdateId: number) => void
   /**
    * Asked when an attempt fails before it opens, because the browser hides why: no access and no
    * server look the same. `false` stops the attempts. Must not reject.
@@ -176,6 +178,9 @@ export class CCollabSocket {
     if (VMessage.success && VMessage.data.type === 'presence') {
       this.VOptions.onPresence(VMessage.data.users)
     }
+    if (VMessage.success && VMessage.data.type === 'save-support') this.VOptions.onSaveSupport?.()
+    if (VMessage.success && VMessage.data.type === 'saved')
+      this.VOptions.onSaved?.(VMessage.data.updateId)
   }
 
   private async MHandleLoss(): Promise<void> {

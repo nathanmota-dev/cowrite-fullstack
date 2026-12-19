@@ -44,6 +44,7 @@ export function ConnectionStatus({ state, editable }: IConnectionStatusProps) {
   return (
     <span
       role="status"
+      aria-label="Conexão"
       className="inline-flex items-center gap-1.5 text-sm text-muted-foreground empty:sr-only"
     >
       {(shown === 'reconnecting' || shown === 'offline') && (

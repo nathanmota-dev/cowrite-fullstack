@@ -21,18 +21,19 @@ export function FLoadDocument(VId: string) {
 async function FWrite(VId: string, VUpdates: Uint8Array[]) {
   const VStart = performance.now()
   try {
-    await FWithSpan('collab.flush', {}, () =>
+    return await FWithSpan('collab.flush', {}, () =>
       VDb.transaction(async (VTx) => {
         // Lock the parent before inserting. A deleted document needs no retries.
         const VRows = await VTx.update(VDocuments)
           .set({ updatedAt: new Date() })
           .where(eq(VDocuments.id, VId))
           .returning({ id: VDocuments.id })
-        if (VRows.length)
-          await VTx.insert(VDocUpdates).values({
-            documentId: VId,
-            update: Buffer.from(Y.mergeUpdates(VUpdates)),
-          })
+        if (!VRows.length) return false
+        await VTx.insert(VDocUpdates).values({
+          documentId: VId,
+          update: Buffer.from(Y.mergeUpdates(VUpdates)),
+        })
+        return true
       }),
     )
   } finally {
@@ -40,8 +41,14 @@ async function FWrite(VId: string, VUpdates: Uint8Array[]) {
   }
 }
 
+interface IPendingUpdate {
+  update: Uint8Array
+  integrated?: Uint8Array
+  onSaved?: () => void
+}
+
 export class CUpdateBuffer {
-  private readonly VPending: Uint8Array[] = []
+  private readonly VPending: IPendingUpdate[] = []
   private VTimer?: NodeJS.Timeout
   private VWriting?: Promise<boolean>
   constructor(
@@ -49,8 +56,8 @@ export class CUpdateBuffer {
     private readonly VLog: Pick<FastifyBaseLogger, 'warn'>,
   ) {}
 
-  MAdd(VUpdate: Uint8Array) {
-    this.VPending.push(VUpdate)
+  MAdd(VUpdate: Uint8Array, VOnSaved?: () => void, VIntegrated?: Uint8Array) {
+    this.VPending.push({ update: VUpdate, onSaved: VOnSaved, integrated: VIntegrated })
     if (this.VPending.length >= 50 && !this.VWriting) void this.MFlush()
     else this.MSchedule()
   }
@@ -70,14 +77,24 @@ export class CUpdateBuffer {
     this.VTimer = undefined
     if (!this.VPending.length) return true
     const VBatch = this.VPending.splice(0)
-    this.VWriting = FWrite(this.VId, VBatch)
-      .then(() => true)
-      .catch(() => {
-        this.VPending.unshift(...VBatch)
-        this.VLog.warn('collab flush failed, retrying')
-        this.MSchedule()
-        return false
-      })
+    this.VWriting = FWrite(
+      this.VId,
+      VBatch.flatMap(({ update: VUpdate, integrated: VIntegrated }) =>
+        VIntegrated ? [VUpdate, VIntegrated] : [VUpdate],
+      ),
+    )
+      .then(
+        (VStored) => {
+          if (VStored) for (const VEntry of VBatch) VEntry.onSaved?.()
+          return true
+        },
+        () => {
+          this.VPending.unshift(...VBatch)
+          this.VLog.warn('collab flush failed, retrying')
+          this.MSchedule()
+          return false
+        },
+      )
       .finally(() => {
         this.VWriting = undefined
       })
