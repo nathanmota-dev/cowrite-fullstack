@@ -7,9 +7,11 @@ import { type WebSocket, WebSocketServer } from 'ws'
 import { FAdjustCollabConnections } from '../common/telemetry/metrics'
 import { FExtractPathname, FRedactSensitiveUrl } from '../common/telemetry/route-normalizer'
 import { FWithSpan } from '../common/telemetry/spans'
+import { VEnv } from '../config/env'
 import { FAuthorizeUpgrade, FRefuseUpgrade, type ICollabIdentity } from './collab-upgrade'
 import { FStartHeartbeat } from './heartbeat'
-import type { ICollabConnection } from './room'
+import { VPermissionContext } from './permission-context'
+import { FSendMessage, type ICollabConnection } from './room'
 import { CRoomRegistry } from './room-registry'
 
 /** The client has nothing to send yet, so anything bigger is abuse. */
@@ -23,6 +25,9 @@ export interface ICollabOptions {
   heartbeatIntervalMs?: number
   /** How long a shutdown waits for the clients to close before it cuts them. */
   closeTimeoutMs?: number
+  redisUrl?: string
+  revalidateMs?: number
+  presenceTtlMs?: number
   rooms?: CRoomRegistry
 }
 
@@ -35,6 +40,15 @@ async function FCollabPlugin(VApp: FastifyInstance, VOptions: ICollabOptions) {
   const VHeartbeatIntervalMs = VOptions.heartbeatIntervalMs ?? 25_000
   const VCloseTimeoutMs = VOptions.closeTimeoutMs ?? 5_000
   const VRooms = VOptions.rooms ?? new CRoomRegistry()
+  VRooms.MStart(
+    VOptions.redisUrl ?? VEnv.REDIS_URL,
+    VApp.log,
+    VOptions.revalidateMs,
+    VOptions.presenceTtlMs,
+  )
+  VApp.addHook('onRequest', (_VRequest, _VReply, VDone) =>
+    VPermissionContext.run((VId) => VRooms.MNotify(VId), VDone),
+  )
 
   const VServer = new WebSocketServer({ noServer: true, maxPayload: VCollabMaxPayloadBytes })
   const VHeartbeat = FStartHeartbeat(VServer.clients, VHeartbeatIntervalMs)
@@ -67,6 +81,7 @@ async function FCollabPlugin(VApp: FastifyInstance, VOptions: ICollabOptions) {
 
     FAdjustCollabConnections(1)
     VApp.log.info(VLogFields, 'collab connection opened')
+    FSendMessage(VConnection, { type: 'role', role: VConnection.role })
     VRooms.MJoin(VDocumentId, VConnection)
   }
 
@@ -134,6 +149,7 @@ async function FCollabPlugin(VApp: FastifyInstance, VOptions: ICollabOptions) {
     }, VCloseTimeoutMs)
     await new Promise<void>((VResolve) => VServer.close(() => VResolve()))
     clearTimeout(VCutTimer)
+    await VRooms.MStop()
   })
 }
 

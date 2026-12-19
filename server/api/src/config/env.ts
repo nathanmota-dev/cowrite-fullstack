@@ -5,6 +5,7 @@ const VEnvSchema = z.object({
   HOST: z.string().default('0.0.0.0'),
   PORT: z.coerce.number().default(3333),
   DATABASE_URL: z.url(),
+  REDIS_URL: z.url({ protocol: /^rediss?$/ }),
   BETTER_AUTH_SECRET: z.string().min(32),
   BETTER_AUTH_URL: z.url().default('http://localhost:3333'),
   WEB_URL: z.url().default('http://localhost:5173'),

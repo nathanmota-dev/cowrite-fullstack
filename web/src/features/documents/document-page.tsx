@@ -49,8 +49,12 @@ export function DocumentPage({ documentId, userId, linkToken, guest }: IDocument
 
   // A refetch that fails for another reason, such as the API restarting, keeps the document on
   // screen: an error in its place would take the editor away with what was not saved yet.
-  const document = FIsAccessError(query.error) ? undefined : query.data
-  const { users } = FUseCollab({ documentId, linkToken, enabled: document !== undefined })
+  const { users, revoked, maySave } = FUseCollab({
+    documentId,
+    linkToken,
+    enabled: !!query.data && !FIsAccessError(query.error),
+  })
+  const document = revoked || FIsAccessError(query.error) ? undefined : query.data
 
   const VIsOwner = document ? FHasMinRole(document.role, 'owner') : false
 
@@ -102,13 +106,19 @@ export function DocumentPage({ documentId, userId, linkToken, guest }: IDocument
                 <FileQuestionIcon />
               </EmptyMedia>
               <EmptyTitle>
-                {VIsMissing ? 'Documento não encontrado' : 'Não foi possível abrir o documento'}
+                {revoked
+                  ? 'Seu acesso a este documento foi removido'
+                  : VIsMissing
+                    ? 'Documento não encontrado'
+                    : 'Não foi possível abrir o documento'}
               </EmptyTitle>
-              <EmptyDescription>
-                {linkToken && VIsMissing
-                  ? 'O link pode ter expirado ou sido revogado. Peça um novo para quem compartilhou.'
-                  : FDocumentErrorMessage(query.error)}
-              </EmptyDescription>
+              {!revoked && (
+                <EmptyDescription>
+                  {linkToken && VIsMissing
+                    ? 'O link pode ter expirado ou sido revogado. Peça um novo para quem compartilhou.'
+                    : FDocumentErrorMessage(query.error)}
+                </EmptyDescription>
+              )}
             </EmptyHeader>
             <EmptyContent>
               <Button variant="outline" asChild>
@@ -133,6 +143,7 @@ export function DocumentPage({ documentId, userId, linkToken, guest }: IDocument
               <RoleBadge role={document.role} />
             </div>
             <DocumentEditor
+              maySave={maySave}
               documentId={documentId}
               linkToken={linkToken}
               editable={FHasMinRole(document.role, 'editor')}

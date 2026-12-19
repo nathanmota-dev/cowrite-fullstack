@@ -12,11 +12,16 @@ function FFakeConnection(VUserId: string, VName: string) {
   const VSent: string[] = []
   const VConnection: ICollabConnection = {
     connectionId: `connection-${++VNextId}`,
+    sessionId: 'session',
     userId: VUserId,
     name: VName,
     isAnonymous: false,
     role: 'viewer',
-    socket: { readyState: 1, send: (VData: unknown) => void VSent.push(String(VData)) },
+    socket: {
+      close: () => {},
+      readyState: 1,
+      send: (VData: unknown) => void VSent.push(String(VData)),
+    },
   }
   /** The names in each list this connection received. */
   const FNames = () =>

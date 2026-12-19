@@ -16,15 +16,16 @@ Monorepo com pnpm workspaces + Turborepo.
 ```bash
 corepack enable pnpm
 pnpm install
-pnpm db:up           # sobe o Postgres via docker compose
+pnpm redis:up        # sobe só o Redis local, sem persistência
 pnpm dev             # sobe web (5173) e api (3333)
 ```
 
 Variáveis de ambiente: copie `server/api/.env.example` e `web/.env.example` para `.env`.
+Para parar apenas o Redis, use `pnpm redis:down`. Configure `REDIS_URL=redis://127.0.0.1:6379` na API.
 Na API, `BETTER_AUTH_SECRET` é obrigatória (`openssl rand -base64 32`). Sem `RESEND_API_KEY`,
 os emails de login não são enviados: o link aparece no log da API.
 
-Banco na primeira vez: `pnpm db:migrate` em `server/api`. Os testes da API usam um Postgres
+O desenvolvimento usa o Neon em `DATABASE_URL`. Os testes da API precisam do Redis local e de um Postgres local na porta 5432 (`pnpm db:up` apenas para testes). O Postgres é
 real: o banco `cowrite_test` é criado e migrado sozinho quando o `pnpm test` roda.
 
 Para virar admin, promova o usuário direto no banco:
@@ -42,7 +43,7 @@ UPDATE "user" SET role = 'admin' WHERE email = 'voce@exemplo.com';
 | `pnpm dev:api`   | só a API                  |
 | `pnpm build`     | build de tudo                         |
 | `pnpm typecheck` | checagem de tipos de tudo             |
-| `pnpm quality:reports` | coverage e relatório do Biome das duas camadas (precisa do Postgres de teste) |
+| `pnpm quality:reports` | coverage e relatório do Biome das duas camadas (precisa do Postgres de teste e do Redis) |
 | `pnpm quality:check` | quality gate das duas camadas contra o baseline (`quality:backend` / `quality:frontend` para uma só) |
 | `pnpm quality:baseline` | regrava `tools/quality-gate/quality-baseline.json` com as métricas atuais |
 | `pnpm bench`     | microbenchmarks (`*.bench.ts`) das duas camadas |

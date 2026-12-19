@@ -1,9 +1,11 @@
-import type { TPresenceUser } from '@cowrite/contracts'
+import type { TDocumentResponse, TPresenceUser } from '@cowrite/contracts'
 import { type QueryClient, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { toast } from 'sonner'
 import { VDocumentKeys } from '@/features/documents/document-queries'
 import { FGetDocument } from '@/features/documents/documents-api'
 import { FIsAccessError } from '@/features/documents/documents-error'
+import { VRoleLabels } from '@/features/sharing/share-roles'
 import { CCollabSocket } from './collab-socket'
 
 interface IUseCollabOptions {
@@ -23,14 +25,28 @@ export function FUseCollab({
   enabled: VEnabled,
 }: IUseCollabOptions) {
   const VQueryClient = useQueryClient()
+  const VMaySave = useRef(true)
+  const [VRevoked, FSetRevoked] = useState(false)
   const [VUsers, FSetUsers] = useState<TPresenceUser[]>([])
 
   useEffect(() => {
-    if (!VEnabled) return
+    if (!VEnabled || VRevoked) return
 
     const VSocket = new CCollabSocket({
       documentId: VDocumentId,
       linkToken: VLinkToken,
+      onRevoked: () => {
+        VMaySave.current = false
+        FSetRevoked(true)
+      },
+      onRole: (VRole) => {
+        const VKey = VDocumentKeys.detail(VDocumentId, VLinkToken)
+        const VCurrent = VQueryClient.getQueryData<TDocumentResponse>(VKey)
+        if (!VCurrent || VCurrent.role === VRole) return
+        void VQueryClient.cancelQueries({ queryKey: VKey, exact: true })
+        VQueryClient.setQueryData(VKey, { ...VCurrent, role: VRole })
+        toast.success(`Seu papel mudou para ${VRoleLabels[VRole]}.`)
+      },
       onPresence: FSetUsers,
       onStatus: (VStatus) => {
         if (VStatus !== 'connected') FSetUsers([])
@@ -39,9 +55,9 @@ export function FUseCollab({
     })
     VSocket.MOpen()
     return () => VSocket.MClose()
-  }, [VDocumentId, VLinkToken, VEnabled, VQueryClient])
+  }, [VDocumentId, VLinkToken, VEnabled, VQueryClient, VRevoked])
 
-  return { users: VUsers }
+  return { users: VUsers, revoked: VRevoked, maySave: VMaySave }
 }
 
 /**

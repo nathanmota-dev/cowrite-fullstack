@@ -17,7 +17,7 @@ function FCreateFakeSocket(VUrl: string) {
         }),
       ),
     /** The connection ended, or the attempt failed when it was never accepted. */
-    lose: () => VTarget.dispatchEvent(new Event('close')),
+    lose: (VCode = 1006) => VTarget.dispatchEvent(new CloseEvent('close', { code: VCode })),
   }
 }
 

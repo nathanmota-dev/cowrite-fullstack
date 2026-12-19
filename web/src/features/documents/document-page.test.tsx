@@ -73,6 +73,27 @@ describe('DocumentPage', () => {
     vi.mocked(FSaveDocumentContent).mockResolvedValue(VSavedContent)
   })
 
+  it('switches editing both ways and stops after revocation', async () => {
+    vi.mocked(FGetDocument).mockResolvedValue({ ...VDocument, role: 'editor' })
+    await FOpenPage()
+    const VSocket = VSockets.last()
+    act(() => VSocket.accept())
+    for (const VRole of ['viewer', 'editor']) {
+      act(() => VSocket.receive({ type: 'role', role: VRole }))
+      await waitFor(() =>
+        expect(screen.getByLabelText('Conteúdo do documento')).toHaveAttribute(
+          'contenteditable',
+          String(VRole === 'editor'),
+        ),
+      )
+    }
+    act(() => VSocket.lose(4403))
+    expect(await screen.findByText('Seu acesso a este documento foi removido')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Conteúdo do documento')).toBeNull()
+    window.dispatchEvent(new Event('online'))
+    expect(VSockets.all).toHaveLength(1)
+  })
+
   it('renames from the title field when it loses focus', async () => {
     vi.mocked(FGetDocument).mockResolvedValue(VDocument)
     vi.mocked(FRenameDocument).mockResolvedValue({ ...VDocument, title: 'Plano final' })

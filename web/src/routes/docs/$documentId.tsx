@@ -32,7 +32,7 @@ function DocumentRoute() {
   // Remount when the id changes, so the title form never shows another document's title.
   return (
     <DocumentPage
-      key={documentId}
+      key={JSON.stringify([documentId, link, session.user.id])}
       documentId={documentId}
       userId={session.user.id}
       linkToken={link}

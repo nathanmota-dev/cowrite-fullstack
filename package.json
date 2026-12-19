@@ -23,6 +23,8 @@
     "dev:web": "turbo run dev --filter=@cowrite/web",
     "dev:api": "turbo run dev --filter=@cowrite/api",
     "db:up": "docker compose up -d postgres",
+    "redis:up": "docker compose up -d redis",
+    "redis:down": "docker compose stop redis",
     "db:down": "docker compose down",
     "obs:up": "docker compose up -d otel-lgtm",
     "obs:down": "docker compose stop otel-lgtm",

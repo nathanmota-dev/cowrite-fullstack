@@ -44,6 +44,7 @@ export function FBuildApp(
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   })
   VApp.register(FRegisterDocs)
+  VApp.register(FRegisterCollab, VCollabOptions)
   VApp.register(FAuthRoutes)
   VApp.register(FHealthRoutes)
   VApp.register(FDocumentsRoutes, { prefix: '/documents' })
@@ -51,7 +52,6 @@ export function FBuildApp(
   VApp.register(FMembersRoutes, { prefix: '/documents/:documentId/members' })
   VApp.register(FShareLinksRoutes, { prefix: '/documents/:documentId/share-links' })
   VApp.register(FUsersRoutes, { prefix: '/admin/users' })
-  VApp.register(FRegisterCollab, VCollabOptions)
 
   return VApp
 }

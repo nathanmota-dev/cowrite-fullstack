@@ -1,4 +1,9 @@
-import { type TPresenceUser, VCollabServerMessageSchema } from '@cowrite/contracts'
+import {
+  type TDocumentRole,
+  type TPresenceUser,
+  VCollabCloseCodes,
+  VCollabServerMessageSchema,
+} from '@cowrite/contracts'
 import { VEnv } from '@/env'
 
 /** `reconnecting`: the connection was lost and another attempt is coming. `closed`: for good. */
@@ -13,6 +18,8 @@ interface ICollabSocketOptions {
   documentId: string
   linkToken?: string
   onStatus: (VStatus: TCollabStatus) => void
+  onRevoked?: () => void
+  onRole?: (VRole: TDocumentRole) => void
   onPresence: (VUsers: TPresenceUser[]) => void
   /**
    * Asked when an attempt fails before it opens, because the browser hides why: no access and no
@@ -91,11 +98,18 @@ export class CCollabSocket {
       this.MReceive((VEvent as MessageEvent<unknown>).data)
     })
     // `error` always comes with `close`, so this is the only end to handle.
-    FOn('close', () => void this.MHandleLoss())
+    FOn('close', (VEvent) => {
+      if ((VEvent as CloseEvent).code === VCollabCloseCodes.AccessRevoked) {
+        this.MClose()
+        this.VOptions.onRevoked?.()
+      } else void this.MHandleLoss()
+    })
   }
 
   private MReceive(VData: unknown): void {
     const VMessage = VCollabServerMessageSchema.safeParse(FParseJson(VData))
+    if (VMessage.success && VMessage.data.type === 'role')
+      this.VOptions.onRole?.(VMessage.data.role)
     if (VMessage.success && VMessage.data.type === 'presence') {
       this.VOptions.onPresence(VMessage.data.users)
     }
