@@ -5,6 +5,7 @@ import {
   FCollabUrl,
   FRetryDelay,
   VMaxRetryDelayMs,
+  VRateLimitedRetryMs,
   VSilenceTimeoutMs,
 } from './collab-socket'
 
@@ -15,6 +16,7 @@ let VSockets: ReturnType<typeof FFakeWebSockets>
 const FOnStatus = vi.fn()
 const FOnPresence = vi.fn()
 const FCanRetry = vi.fn(async () => true)
+const FOnRateLimited = vi.fn()
 let VCollab: CCollabSocket
 
 async function FOpen() {
@@ -43,6 +45,7 @@ describe('CCollabSocket', () => {
       documentId: VDocumentId,
       onStatus: FOnStatus,
       onPresence: FOnPresence,
+      onRateLimited: FOnRateLimited,
       canRetry: FCanRetry,
     })
   })
@@ -128,7 +131,7 @@ describe('CCollabSocket', () => {
     const VFirst = VSockets.last()
     VFirst.accept()
     window.dispatchEvent(new Event('offline'))
-    expect(FOnStatus).toHaveBeenLastCalledWith('reconnecting')
+    expect(FOnStatus).toHaveBeenLastCalledWith('offline')
     expect(VFirst.close).toHaveBeenCalledOnce()
     await vi.advanceTimersByTimeAsync(VSilenceTimeoutMs)
     expect(VSockets.all).toHaveLength(1)
@@ -136,6 +139,20 @@ describe('CCollabSocket', () => {
     VSockets.last().accept()
     VFirst.lose()
     expect(VSockets.all).toHaveLength(2)
+    expect(FOnStatus).toHaveBeenLastCalledWith('connected')
+  })
+
+  it('waits longer before reconnecting after a 4429', async () => {
+    await FOpen()
+    VSockets.last().accept()
+
+    VSockets.last().lose(4429)
+
+    expect(FOnRateLimited).toHaveBeenCalledOnce()
+    expect(FOnStatus).toHaveBeenLastCalledWith('reconnecting')
+    expect(FCanRetry).not.toHaveBeenCalled()
+    await FExpectRetryAfter(VRateLimitedRetryMs)
+    VSockets.last().accept()
     expect(FOnStatus).toHaveBeenLastCalledWith('connected')
   })
 

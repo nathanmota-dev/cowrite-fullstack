@@ -7,8 +7,16 @@ import {
 import type { FastifyInstance } from 'fastify'
 import { expect, vi } from 'vitest'
 import { WebSocket } from 'ws'
+import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate } from 'y-protocols/awareness'
 import * as Y from 'yjs'
-import { FReadSync, FStepOne, FUpdate } from '../collab/protocol'
+import {
+  FAwarenessFrame,
+  FReadAwarenessFrame,
+  FReadSync,
+  FStepOne,
+  FUpdate,
+  VMessageType,
+} from '../collab/protocol'
 import { VWebOrigin } from './auth-helpers'
 
 interface IConnectOptions {
@@ -23,6 +31,8 @@ interface IConnectOptions {
 
 export interface ICollabClient {
   doc: Y.Doc
+  /** The client's own cursor and the others' ones, as the server sent them. */
+  awareness: Awareness
   synced: Promise<void>
   socket: WebSocket
   messages: TCollabServerMessage[]
@@ -67,10 +77,19 @@ export async function FConnect(
     if (VOrigin !== VSocket && VSocket.readyState === WebSocket.OPEN) VSocket.send(FUpdate(VUpdate))
   }
   VDoc.on('update', FSend)
-  VSocket.once('close', () => VDoc.off('update', FSend))
+  const VAwareness = new Awareness(VDoc)
+  VAwareness.setLocalState(null)
+  VSocket.once('close', () => {
+    VDoc.off('update', FSend)
+    VAwareness.destroy()
+  })
   VSocket.on('message', (VData, VBinary) => {
     if (VBinary) {
       if (!Buffer.isBuffer(VData)) throw new Error()
+      if (VData[0] === VMessageType.Awareness) {
+        applyAwarenessUpdate(VAwareness, FReadAwarenessFrame(VData), VSocket)
+        return
+      }
       const VReply = FReadSync(VDoc, VData, VSocket, () => true)
       if (VReply && VEditable && VOptions.doc) VSocket.send(VReply)
       if (VData[1] === 1) FReady()
@@ -90,6 +109,7 @@ export async function FConnect(
   VSocket.send(FStepOne(VDoc))
   return {
     doc: VDoc,
+    awareness: VAwareness,
     synced: VSync,
     socket: VSocket,
     messages: VMessages,
@@ -130,4 +150,19 @@ export async function FWaitForPresence(VClient: ICollabClient, VUserIds: string[
         ?.map((VUser) => VUser.userId),
     ).toEqual(VUserIds),
   )
+}
+
+/** Sets the client's own cursor and sends it, as the editor does. */
+export function FSendCursor(VClient: ICollabClient, VState: Record<string, unknown>): void {
+  VClient.awareness.setLocalState(VState)
+  VClient.socket.send(
+    FAwarenessFrame(encodeAwarenessUpdate(VClient.awareness, [VClient.awareness.clientID])),
+  )
+}
+
+/** The states the client sees from the others, by client id. */
+export function FCursors(VClient: ICollabClient): Map<number, Record<string, unknown>> {
+  const VStates = new Map(VClient.awareness.getStates())
+  VStates.delete(VClient.awareness.clientID)
+  return VStates as Map<number, Record<string, unknown>>
 }

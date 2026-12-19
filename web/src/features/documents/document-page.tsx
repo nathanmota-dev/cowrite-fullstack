@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/empty'
 import { Skeleton } from '@/components/ui/skeleton'
 import { AppHeader } from '@/features/app/app-header'
+import { ConnectionStatus } from '@/features/collab/connection-status'
 import { PresenceAvatars } from '@/features/collab/presence-avatars'
 import { FUseCollab } from '@/features/collab/use-collab'
 import { GuestBanner, type IGuest } from '@/features/sharing/guest-banner'
@@ -49,7 +50,7 @@ export function DocumentPage({ documentId, userId, linkToken, guest }: IDocument
 
   // A refetch that fails for another reason, such as the API restarting, keeps the document on
   // screen: an error in its place would take the editor away with what was not saved yet.
-  const { users, revoked, sync } = FUseCollab({
+  const { users, revoked, connection, sync } = FUseCollab({
     documentId,
     linkToken,
     enabled: !!query.data && !FIsAccessError(query.error),
@@ -57,6 +58,7 @@ export function DocumentPage({ documentId, userId, linkToken, guest }: IDocument
   const document = revoked || FIsAccessError(query.error) ? undefined : query.data
 
   const VIsOwner = document ? FHasMinRole(document.role, 'owner') : false
+  const VCanEdit = document ? FHasMinRole(document.role, 'editor') : false
 
   return (
     <div className="flex min-h-svh flex-col">
@@ -107,16 +109,24 @@ export function DocumentPage({ documentId, userId, linkToken, guest }: IDocument
         ) : (
           <>
             <div className="grid justify-items-start gap-3 *:first:w-full">
-              {FHasMinRole(document.role, 'editor') ? (
+              {VCanEdit ? (
                 <DocumentTitleInput document={document} linkToken={linkToken} />
               ) : (
                 <h1 className="font-heading text-4xl font-semibold tracking-tight break-words">
                   {FDocumentTitle(document.title)}
                 </h1>
               )}
-              <RoleBadge role={document.role} />
+              {/* Who only reads has no toolbar: the connection shows by the role. */}
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <RoleBadge role={document.role} />
+                {!VCanEdit && <ConnectionStatus state={connection} editable={false} />}
+              </div>
             </div>
-            <DocumentEditor {...sync} editable={FHasMinRole(document.role, 'editor')} />
+            <DocumentEditor
+              {...sync}
+              editable={VCanEdit}
+              status={<ConnectionStatus state={connection} editable />}
+            />
           </>
         )}
       </main>

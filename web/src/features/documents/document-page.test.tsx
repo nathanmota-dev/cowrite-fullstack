@@ -1,5 +1,6 @@
 import type { TDocumentResponse } from '@cowrite/contracts'
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
+import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as Y from 'yjs'
 import { VRoleLabels } from '@/features/sharing/share-roles'
@@ -10,7 +11,7 @@ import { FSync } from '../collab/sync'
 import { DocumentPage } from './document-page'
 import { FGetDocument, FRenameDocument } from './documents-api'
 
-vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }))
+vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() } }))
 vi.mock('@/lib/auth-client', () => ({ VAuthClient: { signOut: vi.fn() } }))
 vi.mock('./documents-api', () => ({
   FListDocuments: vi.fn(),
@@ -86,22 +87,24 @@ describe('DocumentPage', () => {
   it('switches editing both ways and stops after revocation', async () => {
     vi.mocked(FGetDocument).mockResolvedValue({ ...VDocument, role: 'editor' })
     await FOpenPage('editor')
-    const VSocket = VSockets.last()
+    const VContent = { editable: () => screen.getByLabelText('Conteúdo do documento') }
 
-    for (const VRole of ['viewer', 'editor']) {
-      act(() => VSocket.receive({ type: 'role', role: VRole }))
-      await waitFor(() =>
-        expect(screen.getByLabelText('Conteúdo do documento')).toHaveAttribute(
-          'contenteditable',
-          String(VRole === 'editor'),
-        ),
-      )
-    }
-    act(() => VSocket.lose(4403))
+    // Losing the edition drops the local changes: a new connection syncs a new document.
+    act(() => VSockets.last().receive({ type: 'role', role: 'viewer' }))
+    expect(VSockets.all).toHaveLength(2)
+    act(() => {
+      FHandshake('viewer')
+    })
+    await waitFor(() => expect(VContent.editable()).toHaveAttribute('contenteditable', 'false'))
+    act(() => VSockets.last().receive({ type: 'role', role: 'editor' }))
+    await waitFor(() => expect(VContent.editable()).toHaveAttribute('contenteditable', 'true'))
+    expect(VSockets.all).toHaveLength(2)
+
+    act(() => VSockets.last().lose(4403))
     expect(await screen.findByText('Seu acesso a este documento foi removido')).toBeInTheDocument()
     expect(screen.queryByLabelText('Conteúdo do documento')).toBeNull()
     window.dispatchEvent(new Event('online'))
-    expect(VSockets.all).toHaveLength(1)
+    expect(VSockets.all).toHaveLength(2)
   })
 
   it('renames from the title field when it loses focus', async () => {
@@ -283,6 +286,27 @@ describe('DocumentPage', () => {
       expect(VSocket.close).toHaveBeenCalled()
     })
 
+    it('warns when the connection is limited and keeps the editor', async () => {
+      vi.mocked(FGetDocument).mockResolvedValue(VDocument)
+      await FOpenPage()
+
+      act(() => VSockets.last().lose(4429))
+
+      expect(toast.warning).toHaveBeenCalledWith(
+        'Sua conexão foi limitada por excesso de mensagens.',
+        expect.objectContaining({ description: expect.stringMatching(/não se perdem/) }),
+      )
+      expect(screen.getByLabelText('Conteúdo do documento')).toBeInTheDocument()
+    })
+
+    it('shows the connection by the role to who only reads', async () => {
+      vi.mocked(FGetDocument).mockResolvedValue({ ...VDocument, role: 'viewer' })
+      await FOpenPage('viewer')
+
+      expect(screen.queryByRole('toolbar')).toBeNull()
+      expect(screen.getByRole('status')).toHaveTextContent('Conectado')
+    })
+
     it('keeps the editor and its local changes when the API goes away', async () => {
       vi.mocked(FGetDocument).mockResolvedValue(VDocument)
       const { queryClient: VQueryClient } = await FOpenPage()
@@ -298,7 +322,9 @@ describe('DocumentPage', () => {
       expect(screen.queryByRole('img', { name: /No documento/ })).not.toBeInTheDocument()
       expect(screen.getByLabelText('Conteúdo do documento')).toBeInTheDocument()
       fireEvent.click(screen.getByRole('button', { name: 'Título 1' }))
-      expect(screen.getByText('Reconectando…')).toBeInTheDocument()
+      // A short drop does not blink: the indicator changes only if the drop lasts.
+      expect(screen.getByRole('status')).toHaveTextContent('Conectado')
+      expect(await screen.findByText('Reconectando…', {}, { timeout: 3000 })).toBeInTheDocument()
       expect(screen.getByLabelText('Conteúdo do documento').querySelector('h1')).toBeTruthy()
     })
 

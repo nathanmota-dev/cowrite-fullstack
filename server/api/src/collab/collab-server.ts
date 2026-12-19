@@ -1,16 +1,23 @@
 import { randomUUID } from 'node:crypto'
 import type { IncomingMessage } from 'node:http'
 import type { Duplex } from 'node:stream'
+import { VCollabCloseCodes } from '@cowrite/contracts'
 import type { FastifyInstance } from 'fastify'
 import fp from 'fastify-plugin'
 import { type WebSocket, WebSocketServer } from 'ws'
-import { FAdjustCollabConnections } from '../common/telemetry/metrics'
+import {
+  FAdjustCollabConnections,
+  FCountRateLimitClosed,
+  FCountRateLimited,
+} from '../common/telemetry/metrics'
 import { FExtractPathname, FRedactSensitiveUrl } from '../common/telemetry/route-normalizer'
 import { FWithSpan } from '../common/telemetry/spans'
 import { VEnv } from '../config/env'
 import { FAuthorizeUpgrade, FRefuseUpgrade, type ICollabIdentity } from './collab-upgrade'
 import { FStartHeartbeat } from './heartbeat'
 import { VPermissionContext } from './permission-context'
+import { FFrameKind, FStepOne } from './protocol'
+import { CConnectionRateLimit, type IRateLimitOptions } from './rate-limit'
 import { FSendMessage, type ICollabConnection } from './room'
 import { CRoomRegistry } from './room-registry'
 
@@ -28,6 +35,8 @@ export interface ICollabOptions {
   revalidateMs?: number
   presenceTtlMs?: number
   rooms?: CRoomRegistry
+  /** Per-connection limits; the defaults are the constants in `rate-limit.ts`. */
+  rateLimit?: IRateLimitOptions
 }
 
 /**
@@ -90,7 +99,7 @@ async function FCollabPlugin(VApp: FastifyInstance, VOptions: ICollabOptions) {
       FSetOutcome('InvalidHandshake')
       VServer.handleUpgrade(VRequest, VSocket, VHead, (VWebSocket) => {
         FSetOutcome('Accepted')
-        FOpenConnection(VApp, VRooms, VHeartbeat, VWebSocket, VIdentity)
+        FOpenConnection(VApp, VRooms, VHeartbeat, VWebSocket, VIdentity, VOptions.rateLimit)
       })
     })
   }
@@ -128,6 +137,7 @@ function FOpenConnection(
   VHeartbeat: ReturnType<typeof FStartHeartbeat>,
   VSocket: WebSocket,
   VIdentity: ICollabIdentity,
+  VRateLimitOptions?: IRateLimitOptions,
 ): void {
   const { documentId: VDocumentId, ...VPerson } = VIdentity
   const VConnection: ICollabConnection = {
@@ -146,6 +156,7 @@ function FOpenConnection(
     VApp.log.warn({ ...VLogFields, err: VError }, 'collab connection error')
   })
   VSocket.on('close', (VCode) => {
+    clearTimeout(VResyncTimer)
     VRooms.MLeave(VDocumentId, VConnection)
     FAdjustCollabConnections(-1)
     VApp.log.info({ ...VLogFields, closeCode: VCode }, 'collab connection closed')
@@ -156,11 +167,46 @@ function FOpenConnection(
   VApp.log.info(VLogFields, 'collab connection opened')
   FSendMessage(VConnection, { type: 'role', role: VConnection.role })
   const VRoom = VRooms.MJoin(VDocumentId, VConnection)
+  const VLimit = new CConnectionRateLimit(VConnection.isAnonymous, VRateLimitOptions)
+  let VResyncTimer: NodeJS.Timeout | undefined
+
+  /**
+   * A dropped update leaves the person's next ones pending in the room. Once the pace is back to
+   * normal, a sync step 1 makes the client send again everything the room is missing.
+   */
+  function FScheduleResync() {
+    if (VResyncTimer) return
+    VResyncTimer = setTimeout(() => {
+      VResyncTimer = undefined
+      if (VSocket.readyState !== 1) return
+      if (VLimit.MIsOver('sync')) FScheduleResync()
+      else VSocket.send(FStepOne(VRoom.VDoc))
+    }, VRateLimitOptions?.windowMs ?? 1_000)
+    VResyncTimer.unref()
+  }
+
   VSocket.pause()
   VSocket.on('message', (VData, VBinary) => {
     if (!VBinary || VSocket.readyState !== 1) return
     try {
       if (!Buffer.isBuffer(VData)) throw new Error('Invalid binary frame')
+      const VKind = FFrameKind(VData)
+      const VVerdict = VLimit.MCheck(VKind)
+      if (VVerdict === 'close') {
+        FCountRateLimitClosed()
+        VApp.log.warn({ ...VLogFields, kind: VKind }, 'collab connection rate limited')
+        VSocket.close(VCollabCloseCodes.RateLimited)
+        return
+      }
+      if (VVerdict === 'drop') {
+        FCountRateLimited(VKind)
+        if (VKind === 'sync') FScheduleResync()
+        return
+      }
+      if (VKind === 'awareness') {
+        VRoom.MReadAwareness(VData, VConnection)
+        return
+      }
       const VReply = VRoom.MRead(VData, VConnection)
       if (VReply) VSocket.send(VReply)
     } catch {

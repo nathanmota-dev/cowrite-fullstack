@@ -171,7 +171,7 @@ Vale o maior papel que se aplicar:
 
 ## Colaboração em tempo real
 
-As fases #3, #9 e #10 incluem salas distribuídas, avatares, permissões ao vivo e edição simultânea. Cursores e seleções ficam para #11.
+As fases #3, #9, #10 e #11 incluem salas distribuídas, avatares, permissões ao vivo, edição simultânea, cursores e seleções, estado da conexão e rate limit por conexão.
 
 ### Conexão e presença
 
@@ -188,11 +188,13 @@ O servidor fica em `server/api/src/collab/`, no mesmo servidor HTTP da API, sobr
 | `400`, `405` | Handshake de WebSocket malformado (resposta da lib `ws`) |
 | `500`, `503` | Erro inesperado; instância encerrando |
 
-- **Mensagens:** JSON de controle validado por `VCollabServerMessageSchema` e binário com prefixo 0 para sync (1 reservado para awareness). Binário inválido fecha o remetente com 1007 e frames acima de 1 MiB com 1009. O servidor avisa uma vez por conexão com `permission-denied` e motivo `read-only` ao descartar escrita sem permissão.
+- **Mensagens:** JSON de controle validado por `VCollabServerMessageSchema` e binário com prefixo 0 para sync e 1 para awareness. Binário inválido fecha o remetente com 1007 e frames acima de 1 MiB com 1009. O servidor avisa uma vez por conexão com `permission-denied` e motivo `read-only` ao descartar escrita sem permissão.
 - **Presença:** nome e id vêm da sessão, nunca do cliente, e o email não é enviado. Todo papel aparece, inclusive convidado. Uma pessoa com várias abas aparece uma vez e só sai ao fechar a última. A lista reúne todas as instâncias.
 - **Heartbeat:** a cada 25 s, o servidor manda um `ping` do protocolo e a mensagem `heartbeat` (o JavaScript do navegador não enxerga o `ping`). Quem não respondeu ao `ping` anterior é desconectado.
 - **Reconexão:** o cliente espera 1 s, 2 s, 4 s… até 30 s, com metade da espera aleatória, e tenta na hora quando o navegador volta a ficar online. Sem nenhuma mensagem por 60 s, considera a conexão morta. O navegador esconde o motivo de uma recusa, então, quando uma tentativa falha sem abrir, o cliente consulta `GET /documents/:documentId`: sem acesso, para de tentar e a página mostra o estado de erro; qualquer outra falha, continua tentando.
 - **Encerramento:** no `preClose` do Fastify, a API fecha as conexões com `1001` e corta em 5 s quem não responder. No `onClose` seria tarde: ele só roda depois que o servidor HTTP fecha, e um socket aberto impede isso.
+- **Rate limit:** janela deslizante de 1 s por conexão, com limites separados (`VRateLimits` em `rate-limit.ts`): `sync` 60 mensagens/s (30 para convidado anônimo) e `awareness` 40/s (30 para anônimo). O cliente agrupa o que acontece em 50 ms e manda no máximo 20 de cada por segundo, então digitar rápido, colar e desfazer em sequência nunca chegam perto. `awareness` acima do limite é descartado (a próxima posição corrige). `sync` acima do limite é descartado e marca a conexão: quando o ritmo normaliza, o servidor manda um sync step 1 e o cliente reenvia o que faltou. Acima do limite por 5 s seguidos, a conexão fecha com `4429` (`VCollabCloseCodes.RateLimited`); o cliente mostra um toast e reconecta depois de 10 s, e as edições locais sobem no sync.
+- **Estado da conexão:** "Conectado", "Reconectando…" ou "Offline" (com a explicação de que as edições sobem quando a conexão voltar) no fim da barra, ou ao lado do papel para quem só lê, com `role="status"`. Uma queda de menos de 2 s não muda o indicador. Com edições ainda não enviadas, o navegador pede confirmação antes de fechar a página.
 - **Tela:** avatares no header do documento, a própria pessoa primeiro ("Você"), até 5 (2 em telas estreitas) e "+N", com o nome numa dica. Enquanto o socket está caído os avatares somem, porque a lista antiga poderia mostrar quem já saiu; a edição continua em memória até a reconexão.
 - **Permissões ao vivo:** ao entrar e ao mudar o papel, o cliente recebe `{ type: 'role', role }` e atualiza a edição. Cada aviso em `perm:<id>` faz a API consultar o papel efetivo de cada conexão, incluindo o link original. A cada 60 s a API revalida sessão e papel mesmo sem aviso. Se o banco falhar, tenta de novo no próximo ciclo. Sessão inválida ou perda de acesso fecha com `4403`, remove o editor e impede a reconexão.
 
@@ -219,8 +221,11 @@ Como o CRDT é comutativo e idempotente, a ordem de chegada não importa e reenv
 
 ### Presença (awareness)
 
-- Cursor, seleção, nome e cor de cada conexão. Efêmero: passa pelo Redis, nunca vai para o banco.
-- Expira sozinho se o cliente para de mandar sinal por 30 s.
+- Cursor, seleção, nome e cor de cada conexão, pelo awareness do y-protocols em frames do tipo 1. Efêmero: passa pelo Redis (`doc:<id>:awareness`), nunca vai para o banco.
+- **Identidade do servidor:** o cliente manda só a posição. Cada conexão controla um único `clientID`, o primeiro que usar; entradas de outros `clientID` são descartadas, para ninguém mover ou apagar o cursor alheio (a mesma pessoa pode retomar o `clientID` de uma conexão sua que caiu). O campo `user` é trocado por `{ id, name }` da sessão, e estado acima de 4 KiB é descartado. Todo papel manda awareness, inclusive `viewer` e `commenter`: o editor somente leitura é focável (`tabindex="0"`) para a seleção de quem lê aparecer.
+- A sala guarda um `Awareness` sem estado próprio. Quem conecta recebe os cursores atuais; o que chega de uma conexão vai para as conexões locais e para o Redis, e o que chega do Redis vai só para as locais. Ao fechar a conexão, o cursor dela é removido em todos. Uma instância que abre a sala pede os estados às outras, que respondem com os cursores das próprias conexões.
+- Expira sozinho se o cliente para de mandar sinal por 30 s, inclusive quando uma instância cai.
+- **Tela:** `@tiptap/extension-collaboration-caret`, com a cor de `FPresenceColor(id)`, igual à do avatar, e um rótulo com o nome ("Sem nome" quando vazio) que aparece quando o cursor se move e some depois de 3 s (sem fade com `prefers-reduced-motion`). A seleção usa a mesma cor com transparência. Ao desconectar, os cursores dos outros somem; ao voltar, reaparecem.
 
 ### Ciclo de vida da sala
 
@@ -268,7 +273,7 @@ Hoje o documento é o log de updates no Postgres. R2 e compactação são etapas
 
 ## Escala horizontal
 
-Qualquer instância pode atender qualquer documento. Cada API usa `REDIS_URL` (obrigatória), com conexões separadas de publicação e assinatura. Os canais são `doc:<id>:presence`, `doc:<id>:sync` e `perm:<id>`. Awareness chega na #11.
+Qualquer instância pode atender qualquer documento. Cada API usa `REDIS_URL` (obrigatória), com conexões separadas de publicação e assinatura. Os canais são `doc:<id>:presence`, `doc:<id>:sync`, `doc:<id>:awareness` e `perm:<id>`.
 
 Cada instância ignora o próprio UUID. Ao abrir uma sala ou reconectar, assina, anuncia a lista local e solicita as demais. Repete o anúncio a cada mudança e a cada 25 s. A última saída anuncia lista vazia. Listas remotas sem anúncio por 60 s expiram. Sem Redis, REST e salas locais continuam funcionando.
 
@@ -333,9 +338,9 @@ Cada fase tem uma issue no GitHub que serve de plano de implementação; cada um
 | WebSocket puro | `/collab/:documentId` com `ws`, salas em memória, quem está online, heartbeat e reconexão; o texto continua por REST | #3 | Concluída |
 | Quality gate e performance (CI) | Coverage (Vitest), Biome, duplicação, tamanho de arquivo e função e microbenchmarks por camada; baseline promovido na main e comentário único no PR | — | Concluída |
 | Redis | Pub/sub entre instâncias e permissões ao vivo (`perm:<docId>`) | #9 | Concluída |
-| Yjs | Edição simultânea, log de updates no Postgres e migration 0005 para remover `document_contents` após a conversão | #10 | Concluída no código (conversão e aplicação da migration no Neon pendentes) |
-| Presença no editor | Cursores, seleções, estado da conexão e rate limit por conexão | #11 | Depois da #10 |
-| Snapshots e versões | R2, compactação (BullMQ/worker) e histórico de versões | — | Depois da colaboração |
+| Yjs | Edição simultânea, log de updates no Postgres e migration 0005 para remover `document_contents` após a conversão | #10 | Concluída (conversão e migrations 0004 e 0005 aplicadas no Neon) |
+| Presença no editor | Cursores, seleções, estado da conexão e rate limit por conexão | #11 | Concluída |
+| Snapshots e versões | R2, compactação (BullMQ/worker) e histórico de versões | — | Próxima |
 | IA | Indexação, `POST /ai/ask` com citações | — | Depois |
 
 ## Decisões
@@ -349,7 +354,7 @@ Cada decisão em aberto tem uma recomendação, para ser confirmada ou contestad
 | 2   | Workspaces                       | Workspaces com membros, ou só "meus documentos" + "compartilhados comigo" | Decidido: sem workspaces. Acesso só por documento (dono, convite ou link); a complexidade de membros por workspace não compensa no MVP |
 | 3   | Sincronização entre instâncias   | Redis pub/sub, Redis Streams ou roteamento por documento                  | Decidido: pub/sub, o CRDT tolera mensagem perdida porque o próximo sync corrige |
 | 4   | Janela de gravação               | Gravar cada update na hora ou em lote de 500 ms                           | Decidido: lote de 500 ms (ou 50 updates), com a janela de perda documentada no README |
-| 5   | Convidado com link de edição     | Pode editar ou só ler                                                     | Decidido: pode editar, como no Google Docs, com rate limit por conexão (mais restrito para anônimo) |
+| 5   | Convidado com link de edição     | Pode editar ou só ler                                                     | Decidido: pode editar, como no Google Docs, com rate limit por conexão (mais restrito para anônimo), implementado na #11 |
 | 6   | Escopo do editor                 | Rich text completo ou blocos básicos                                      | Decidido: parágrafo, títulos (H1 a H3), listas, código e negrito/itálico; sem tabelas, imagens, links e citações no MVP |
 | 7   | Provedor de embeddings e LLM     | OpenAI, Anthropic, Voyage ou modelo local                                 | Em aberto. Decidir pelo custo; o AI SDK deixa trocar depois                                                                   |
 | 8   | Linguagem do AI Service          | Node (Fastify + AI SDK) ou Python                                         | Em aberto. Este spec assume Node; o `README.md` e o `pnpm-workspace.yaml` ainda falam em Python em `server/ai`                |
