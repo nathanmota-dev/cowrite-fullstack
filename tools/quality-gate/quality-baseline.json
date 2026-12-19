@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedFromCommit": "db9ad980ab5d",
+  "generatedFromCommit": "dabb479491d4",
   "policy": {
     "maxFileLines": 350,
     "maxFunctionLines": 100,
@@ -14,36 +14,35 @@
     "backend": {
       "coverage": {
         "statements": {
-          "covered": 804,
-          "total": 936
+          "covered": 1240,
+          "total": 1421
         },
         "branches": {
-          "covered": 306,
-          "total": 415
+          "covered": 511,
+          "total": 656
         },
         "functions": {
-          "covered": 228,
-          "total": 252
+          "covered": 332,
+          "total": 359
         },
         "lines": {
-          "covered": 732,
-          "total": 838
+          "covered": 1112,
+          "total": 1242
         }
       },
       "duplication": {
         "duplicatedLines": 39,
-        "totalLines": 3854,
+        "totalLines": 4747,
         "fragments": 5
       },
       "violations": {
         "lint": 0,
         "oversizedFiles": 0,
-        "oversizedFunctions": 6
+        "oversizedFunctions": 5
       },
       "oversized": {
         "files": {},
         "functions": {
-          "server/api/src/collab/collab-server.ts#FCollabPlugin": 105,
           "server/api/src/common/telemetry/fastify-telemetry-plugin.ts#FTelemetryPlugin": 112,
           "server/api/src/routes/documents/documents-routes.ts#FDocumentsRoutes": 159,
           "server/api/src/routes/members/members-routes.ts#FMembersRoutes": 152,
@@ -55,37 +54,36 @@
     "frontend": {
       "coverage": {
         "statements": {
-          "covered": 690,
-          "total": 1033
+          "covered": 879,
+          "total": 1225
         },
         "branches": {
-          "covered": 383,
-          "total": 696
+          "covered": 474,
+          "total": 792
         },
         "functions": {
-          "covered": 287,
-          "total": 449
+          "covered": 326,
+          "total": 483
         },
         "lines": {
-          "covered": 641,
-          "total": 937
+          "covered": 819,
+          "total": 1112
         }
       },
       "duplication": {
-        "duplicatedLines": 35,
-        "totalLines": 5814,
-        "fragments": 4
+        "duplicatedLines": 11,
+        "totalLines": 6246,
+        "fragments": 1
       },
       "violations": {
         "lint": 0,
         "oversizedFiles": 0,
-        "oversizedFunctions": 3
+        "oversizedFunctions": 2
       },
       "oversized": {
         "files": {},
         "functions": {
           "web/src/features/auth/showcase/login-showcase.tsx#LoginShowcase": 144,
-          "web/src/features/documents/document-page.tsx#DocumentPage": 111,
           "web/src/features/users/user-sessions-section.tsx#UserSessionsSection": 103
         }
       }
