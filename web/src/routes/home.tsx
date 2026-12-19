@@ -10,13 +10,15 @@ const VHomeSearchSchema = z.object({
 
 export const Route = createFileRoute('/home')({
   validateSearch: VHomeSearchSchema,
-  beforeLoad: FRequireSession,
+  loader: { handler: FRequireSession, staleReloadMode: 'blocking' },
+  // A change to the selected tab stays on the same authenticated page.
+  shouldReload: ({ cause }) => cause === 'enter',
   component: HomeRoute,
 })
 
 function HomeRoute() {
   const { scope = 'owned' } = Route.useSearch()
-  const { session } = Route.useRouteContext()
+  const { session } = Route.useLoaderData()
   const navigate = Route.useNavigate()
   return (
     <DocumentsPage

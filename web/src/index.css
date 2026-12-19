@@ -202,6 +202,46 @@
   }
 }
 
+/* The active segment slides behind the tab labels. */
+.document-tabs-list {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  isolation: isolate;
+
+  &::before {
+    position: absolute;
+    inset-block: 3px;
+    inset-inline-start: 3px;
+    inline-size: calc(50% - 3px);
+    border: 1px solid var(--input);
+    border-radius: var(--radius-md);
+    background-color: color-mix(in oklab, var(--foreground) 6%, transparent);
+    content: "";
+    pointer-events: none;
+    transition: transform 320ms cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  &[data-scope="shared"]::before {
+    transform: translateX(100%);
+  }
+
+  & > [data-state="active"] {
+    background: transparent;
+
+    &:not(:focus-visible) {
+      border-color: transparent;
+      box-shadow: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &::before {
+      transition: none;
+    }
+  }
+}
+
 /* Content of the document editor (Tiptap): the blocks of decision #6. */
 @layer components {
   .tiptap-content {

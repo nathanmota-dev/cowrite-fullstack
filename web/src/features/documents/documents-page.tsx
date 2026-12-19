@@ -3,10 +3,10 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import {
   EllipsisIcon,
   FileTextIcon,
-  LogOutIcon,
   PencilIcon,
   PlusIcon,
   Trash2Icon,
+  UserMinusIcon,
   UsersIcon,
 } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
@@ -33,6 +33,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { AppHeader } from '@/features/app/app-header'
 import { LeaveDocumentDialog } from '@/features/sharing/leave-document-dialog'
 import { RoleBadge } from '@/features/sharing/role-badge'
+import { CApiError } from '@/lib/api-client'
 import { DeleteDocumentDialog } from './delete-document-dialog'
 import { FDocumentTitle, FRelativeTime } from './document-format'
 import {
@@ -71,30 +72,44 @@ export function DocumentsPage({ userId, isAdmin, scope, onScopeChange }: IDocume
 
   return (
     <div className="flex min-h-svh flex-col">
-      <AppHeader isAdmin={isAdmin}>
-        <Button onClick={create} disabled={createDocument.isPending}>
-          {createDocument.isPending ? <Spinner /> : <PlusIcon data-icon="inline-start" />}
-          Novo documento
-        </Button>
-      </AppHeader>
-      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 py-10 sm:px-6">
-        <h1 className="font-heading text-3xl font-semibold tracking-tight">Documentos</h1>
+      <AppHeader isAdmin={isAdmin} />
+      <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 py-10 sm:px-6 lg:max-w-4xl">
+        <div className="flex flex-wrap items-center gap-x-1 gap-y-2 sm:gap-x-3">
+          <h1 className="font-heading text-2xl font-semibold tracking-tight sm:text-3xl">
+            Documentos
+          </h1>
+          <Button
+            className="ml-auto max-sm:px-2 max-sm:text-xs"
+            onClick={create}
+            disabled={createDocument.isPending}
+          >
+            {createDocument.isPending ? <Spinner /> : <PlusIcon data-icon="inline-start" />}
+            Novo documento
+          </Button>
+        </div>
         <Tabs
           value={scope}
           onValueChange={(VValue) => onScopeChange(VValue as TDocumentsScope)}
           className="gap-4"
         >
-          <TabsList>
-            <TabsTrigger value="owned" className="px-2 sm:px-3">
+          <TabsList aria-label="Documentos" data-scope={scope} className="document-tabs-list">
+            <TabsTrigger
+              value="owned"
+              className="px-2 max-[374px]:px-0.5 max-[374px]:text-xs sm:px-3"
+            >
               Meus documentos
             </TabsTrigger>
-            <TabsTrigger value="shared" className="px-2 sm:px-3">
+            <TabsTrigger
+              value="shared"
+              className="px-2 max-[374px]:px-0.5 max-[374px]:text-xs sm:px-3"
+            >
               Compartilhados comigo
             </TabsTrigger>
           </TabsList>
-          <TabsContent value="owned">
+          <TabsContent value="owned" forceMount hidden={scope !== 'owned'}>
             <DocumentsList
               scope="owned"
+              active={scope === 'owned'}
               userId={userId}
               empty={
                 <Empty className="flex-none border py-12">
@@ -117,9 +132,10 @@ export function DocumentsPage({ userId, isAdmin, scope, onScopeChange }: IDocume
               }
             />
           </TabsContent>
-          <TabsContent value="shared">
+          <TabsContent value="shared" forceMount hidden={scope !== 'shared'}>
             <DocumentsList
               scope="shared"
+              active={scope === 'shared'}
               userId={userId}
               empty={
                 <Empty className="flex-none border py-12">
@@ -145,31 +161,43 @@ export function DocumentsPage({ userId, isAdmin, scope, onScopeChange }: IDocume
 
 interface IDocumentsListProps {
   scope: TDocumentsScope
+  active: boolean
   userId: string
   /** Shown when the list has no document. */
   empty: ReactNode
 }
 
 /** One tab: a page of documents, most recently changed first, with the actions of each. */
-function DocumentsList({ scope, userId, empty }: IDocumentsListProps) {
+function DocumentsList({ scope, active, userId, empty }: IDocumentsListProps) {
   const [page, setPage] = useState(1)
-  const documents = FUseDocuments({ scope, page })
+  const documents = FUseDocuments({ scope, page, enabled: active })
   const [renaming, setRenaming] = useState<TDocumentResponse | null>(null)
   const [deleting, setDeleting] = useState<TDocumentResponse | null>(null)
   const [leaving, setLeaving] = useState<TDocumentResponse | null>(null)
 
+  useEffect(() => {
+    if (active) return
+    setRenaming(null)
+    setDeleting(null)
+    setLeaving(null)
+  }, [active])
+
+  const VAccessDenied =
+    documents.error instanceof CApiError && [401, 403].includes(documents.error.VStatus)
+  const VData = VAccessDenied ? undefined : documents.data
+
   // Removing the last document of a page leaves it empty: go back one page.
   useEffect(() => {
-    if (page > 1 && documents.data?.items.length === 0) setPage(page - 1)
-  }, [page, documents.data])
+    if (page > 1 && VData?.items.length === 0) setPage(page - 1)
+  }, [page, VData])
 
-  const VTotalPages = Math.max(1, Math.ceil((documents.data?.total ?? 0) / VDocumentsPageSize))
+  const VTotalPages = Math.max(1, Math.ceil((VData?.total ?? 0) / VDocumentsPageSize))
 
   return (
     <div className="grid gap-6">
-      {documents.isPending ? (
-        <DocumentsSkeleton />
-      ) : documents.isError ? (
+      {!VData && !documents.isError ? (
+        active && <DocumentsSkeleton />
+      ) : !VData ? (
         <Empty className="flex-none border py-12">
           <EmptyHeader>
             <EmptyTitle>Não foi possível carregar seus documentos</EmptyTitle>
@@ -181,12 +209,12 @@ function DocumentsList({ scope, userId, empty }: IDocumentsListProps) {
             </Button>
           </EmptyContent>
         </Empty>
-      ) : documents.data.items.length === 0 ? (
+      ) : VData.items.length === 0 ? (
         empty
       ) : (
         <>
           <ul className="divide-y overflow-hidden rounded-xl border">
-            {documents.data.items.map((VDocument) => (
+            {VData.items.map((VDocument) => (
               <DocumentRow
                 key={VDocument.id}
                 document={VDocument}
@@ -200,9 +228,13 @@ function DocumentsList({ scope, userId, empty }: IDocumentsListProps) {
           <Pagination page={page} totalPages={VTotalPages} onPageChange={setPage} />
         </>
       )}
-      <RenameDocumentDialog document={renaming} onClose={() => setRenaming(null)} />
-      <DeleteDocumentDialog document={deleting} onClose={() => setDeleting(null)} />
-      <LeaveDocumentDialog document={leaving} userId={userId} onClose={() => setLeaving(null)} />
+      <RenameDocumentDialog document={active ? renaming : null} onClose={() => setRenaming(null)} />
+      <DeleteDocumentDialog document={active ? deleting : null} onClose={() => setDeleting(null)} />
+      <LeaveDocumentDialog
+        document={active ? leaving : null}
+        userId={userId}
+        onClose={() => setLeaving(null)}
+      />
     </div>
   )
 }
@@ -252,7 +284,7 @@ function DocumentRow({ document, scope, onRename, onDelete, onLeave }: IDocument
             <EllipsisIcon />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
+        <DropdownMenuContent align="end" className="w-max">
           {FHasMinRole(document.role, 'editor') && (
             <DropdownMenuItem onSelect={onRename}>
               <PencilIcon />
@@ -266,8 +298,8 @@ function DocumentRow({ document, scope, onRename, onDelete, onLeave }: IDocument
             </DropdownMenuItem>
           ) : (
             <DropdownMenuItem variant="destructive" onSelect={onLeave}>
-              <LogOutIcon />
-              Sair do documento
+              <UserMinusIcon />
+              Remover meu acesso
             </DropdownMenuItem>
           )}
         </DropdownMenuContent>
@@ -279,16 +311,17 @@ function DocumentRow({ document, scope, onRename, onDelete, onLeave }: IDocument
 function DocumentsSkeleton() {
   return (
     <div
-      className="divide-y rounded-xl border"
+      className="divide-y rounded-xl border motion-reduce:[&_[data-slot=skeleton]]:animate-none"
       role="status"
       aria-busy="true"
       aria-label="Carregando documentos"
     >
       {[0, 1, 2].map((VIndex) => (
         <div key={VIndex} className="flex items-center gap-3 px-4 py-3.5">
-          <Skeleton className="size-4" />
-          <Skeleton className="h-4 w-48" />
-          <Skeleton className="ml-auto h-3 w-24" />
+          <Skeleton className="size-4 shrink-0" />
+          <Skeleton className="h-4 w-1/2 max-w-48" />
+          <Skeleton className="ml-auto h-3 w-24 max-sm:hidden" />
+          <Skeleton className="ml-auto h-4 w-6 shrink-0 sm:ml-0" />
         </div>
       ))}
     </div>

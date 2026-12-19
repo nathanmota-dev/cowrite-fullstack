@@ -1,5 +1,7 @@
+import { createMemoryHistory, createRouter } from '@tanstack/react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { VAuthClient } from '@/lib/auth-client'
+import { routeTree } from '@/route-tree.gen'
 import { FRedirectIfSignedIn } from './redirect-if-signed-in'
 import { FRequireDocumentSession } from './require-document-session'
 import { FRequireSession } from './require-session'
@@ -26,6 +28,23 @@ describe('route sessions', () => {
     expect(await FRequireSession()).toEqual({ session: VAccount })
     await expect(FRequireSession()).rejects.toMatchObject(VToLogin)
     await expect(FRequireSession()).rejects.toMatchObject(VToLogin)
+  })
+
+  it('checks the session on entry to home without blocking a tab switch with another check', async () => {
+    FMockSession(VAccount, VAccount)
+    const VRouter = createRouter({
+      routeTree,
+      history: createMemoryHistory({ initialEntries: ['/home'] }),
+    })
+
+    await VRouter.load()
+    await VRouter.navigate({ to: '/home', search: { scope: 'shared' }, replace: true })
+    expect(VRouter.state.location.search).toEqual({ scope: 'shared' })
+    expect(VAuthClient.getSession).toHaveBeenCalledTimes(1)
+
+    await VRouter.navigate({ to: '/' })
+    await VRouter.navigate({ to: '/home' })
+    expect(VAuthClient.getSession).toHaveBeenCalledTimes(2)
   })
 
   it('FRedirectIfSignedIn lets a guest sign in or create an account', async () => {

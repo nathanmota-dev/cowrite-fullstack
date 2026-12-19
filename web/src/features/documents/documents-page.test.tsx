@@ -1,12 +1,12 @@
 import type { TDocumentResponse } from '@cowrite/contracts'
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { FRemoveMember } from '@/features/sharing/sharing-api'
 import { CApiError } from '@/lib/api-client'
 import { FRenderWithProviders } from '@/test/render-with-providers'
-import type { TDocumentsScope } from './document-queries'
+import { type TDocumentsScope, VDocumentKeys } from './document-queries'
 import { FCreateDocument, FDeleteDocument, FListDocuments, FRenameDocument } from './documents-api'
 import { DocumentsPage } from './documents-page'
 
@@ -61,11 +61,12 @@ async function FOpenSharedTab(VDocument = VShared) {
   vi.mocked(FListDocuments).mockImplementation(async ({ scope: VScope }) =>
     FPage(VScope === 'shared' ? [VDocument] : [FDocument()]),
   )
-  await FRenderWithProviders(<Home />)
+  const VPage = await FRenderWithProviders(<Home />)
   await screen.findByText('Plano de lançamento')
   // Radix selects the tab on mouse down.
   fireEvent.mouseDown(screen.getByRole('tab', { name: 'Compartilhados comigo' }))
   await screen.findByText(VDocument.title)
+  return VPage
 }
 
 describe('DocumentsPage', () => {
@@ -91,12 +92,18 @@ describe('DocumentsPage', () => {
     expect(await screen.findByText('Nenhum documento ainda')).toBeInTheDocument()
   })
 
-  it('creates a document and opens it', async () => {
+  it('creates and opens a document from the button beside the page title', async () => {
     vi.mocked(FListDocuments).mockResolvedValue(FPage([]))
     vi.mocked(FCreateDocument).mockResolvedValue(FDocument({ id: 'new-document-id' }))
 
     await FRenderWithProviders(<Home />)
-    fireEvent.click(screen.getByRole('button', { name: 'Novo documento' }))
+    const VMain = within(screen.getByRole('main'))
+    expect(VMain.getByRole('heading', { name: 'Documentos' })).toBeInTheDocument()
+    const VCreate = VMain.getByRole('button', { name: 'Novo documento' })
+    expect(
+      within(screen.getByRole('banner')).queryByRole('button', { name: 'Novo documento' }),
+    ).toBeNull()
+    fireEvent.click(VCreate)
 
     expect(await screen.findByText('Página: documento new-document-id')).toBeInTheDocument()
     expect(FCreateDocument).toHaveBeenCalledWith({})
@@ -168,26 +175,93 @@ describe('DocumentsPage', () => {
 
       expect(FListDocuments).toHaveBeenNthCalledWith(1, { scope: 'owned', page: 1, pageSize: 20 })
       expect(FListDocuments).toHaveBeenLastCalledWith({ scope: 'shared', page: 1, pageSize: 20 })
-      expect(screen.queryByText('Plano de lançamento')).not.toBeInTheDocument()
+      expect(screen.getByText('Plano de lançamento')).not.toBeVisible()
       expect(screen.getByText('De Ana')).toBeInTheDocument()
       expect(screen.getByText('Leitor')).toBeInTheDocument()
     })
 
-    it('offers a viewer only to leave, and leaves after the confirmation', async () => {
+    it('keeps the last page visible while refreshing it after a tab switch', async () => {
+      let VOpenedSecondPage = false
+      let FFinishRefresh!: (VPage: ReturnType<typeof FPage>) => void
+      const VRefresh = new Promise<ReturnType<typeof FPage>>((FResolve) => {
+        FFinishRefresh = FResolve
+      })
+      vi.mocked(FListDocuments).mockImplementation(async ({ scope: VScope, page: VPage }) => {
+        if (VScope === 'shared') return FPage([VShared])
+        if (VPage === 1) return FPage([FDocument()], 21)
+        if (VOpenedSecondPage) return VRefresh
+        VOpenedSecondPage = true
+        return FPage([FDocument({ title: 'Documento da segunda página' })], 21)
+      })
+
+      await FRenderWithProviders(<Home />)
+      await screen.findByText('Plano de lançamento')
+      expect(FListDocuments).toHaveBeenCalledExactlyOnceWith({
+        scope: 'owned',
+        page: 1,
+        pageSize: 20,
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Próxima página' }))
+      const VSecondPage = await screen.findByText('Documento da segunda página')
+
+      fireEvent.mouseDown(screen.getByRole('tab', { name: 'Compartilhados comigo' }))
+      await screen.findByText('Da Ana')
+      expect(VSecondPage).not.toBeVisible()
+
+      fireEvent.mouseDown(screen.getByRole('tab', { name: 'Meus documentos' }))
+      expect(VSecondPage).toBeVisible()
+      expect(screen.getByText('Página 2 de 2')).toBeVisible()
+      expect(screen.queryByRole('status', { name: 'Carregando documentos' })).toBeNull()
+      await waitFor(() => expect(FListDocuments).toHaveBeenCalledTimes(4))
+      expect(FListDocuments).toHaveBeenLastCalledWith({ scope: 'owned', page: 2, pageSize: 20 })
+
+      await act(async () =>
+        FFinishRefresh(FPage([FDocument({ title: 'Documento atualizado' })], 21)),
+      )
+      expect(await screen.findByText('Documento atualizado')).toBeVisible()
+    })
+
+    it('keeps cached rows after a failed refresh and hides them if access expires', async () => {
+      const { queryClient: VQueryClient } = await FOpenSharedTab()
+      vi.mocked(FListDocuments).mockRejectedValue(new TypeError('Failed to fetch'))
+
+      fireEvent.mouseDown(screen.getByRole('tab', { name: 'Meus documentos' }))
+      await waitFor(() =>
+        expect(VQueryClient.getQueryState(VDocumentKeys.list('owned', 1))?.status).toBe('error'),
+      )
+      expect(screen.getByText('Plano de lançamento')).toBeVisible()
+      expect(screen.queryByText('Não foi possível carregar seus documentos')).toBeNull()
+
+      fireEvent.mouseDown(screen.getByRole('tab', { name: 'Compartilhados comigo' }))
+      vi.mocked(FListDocuments).mockRejectedValue(
+        new CApiError('Unauthorized', 'Authentication is required.', 401),
+      )
+      fireEvent.mouseDown(screen.getByRole('tab', { name: 'Meus documentos' }))
+      expect(
+        await screen.findByText('Sua sessão expirou. Entre de novo para continuar.'),
+      ).toBeVisible()
+      expect(screen.queryByText('Plano de lançamento')).toBeNull()
+    })
+
+    it('lets a viewer remove their own access after confirmation', async () => {
       vi.mocked(FRemoveMember).mockResolvedValue(null)
       await FOpenSharedTab()
 
       const VMenu = within(await FOpenActions('Da Ana'))
       expect(VMenu.queryByText('Renomear')).not.toBeInTheDocument()
       expect(VMenu.queryByText('Apagar')).not.toBeInTheDocument()
-      fireEvent.click(VMenu.getByText('Sair do documento'))
+      fireEvent.click(VMenu.getByText('Remover meu acesso'))
 
       const VDialog = await screen.findByRole('alertdialog')
+      expect(VDialog).toHaveAccessibleName('Remover seu acesso a “Da Ana”?')
+      expect(VDialog).toHaveAccessibleDescription(/sairá da lista “Compartilhados comigo”/)
       expect(FRemoveMember).not.toHaveBeenCalled()
-      fireEvent.click(within(VDialog).getByRole('button', { name: 'Sair do documento' }))
+      fireEvent.click(within(VDialog).getByRole('button', { name: 'Remover acesso' }))
 
       await waitFor(() => expect(FRemoveMember).toHaveBeenCalledWith('shared-id', VUserId))
-      await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Você saiu do documento.'))
+      await waitFor(() =>
+        expect(toast.success).toHaveBeenCalledWith('Seu acesso pelo convite foi removido.'),
+      )
     })
 
     it('lets an editor rename, but not delete', async () => {

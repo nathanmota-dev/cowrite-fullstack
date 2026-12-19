@@ -32,14 +32,17 @@ export const VDocumentKeys = {
 export function FUseDocuments({
   scope: VScope,
   page: VPage,
+  enabled: VEnabled,
 }: {
   scope: TDocumentsScope
   page: number
+  enabled: boolean
 }) {
   return useQuery({
     queryKey: VDocumentKeys.list(VScope, VPage),
     queryFn: () => FListDocuments({ scope: VScope, page: VPage, pageSize: VDocumentsPageSize }),
     placeholderData: keepPreviousData,
+    enabled: VEnabled,
   })
 }
 

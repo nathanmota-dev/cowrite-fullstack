@@ -19,7 +19,7 @@ export function LeaveDocumentDialog({ document, userId, onClose }: ILeaveDocumen
     if (!document) return
     try {
       await leaveDocument.mutateAsync({ documentId: document.id, userId })
-      toast.success('Você saiu do documento.')
+      toast.success('Seu acesso pelo convite foi removido.')
     } catch (VError) {
       toast.error(FDocumentErrorMessage(VError))
     }
@@ -29,9 +29,9 @@ export function LeaveDocumentDialog({ document, userId, onClose }: ILeaveDocumen
   return (
     <ConfirmDialog
       open={document !== null}
-      title={`Sair de “${FDocumentTitle(document?.title ?? '')}”?`}
-      description="Você perde o acesso. Para voltar, o dono precisa convidar você de novo."
-      confirmLabel="Sair do documento"
+      title={`Remover seu acesso a “${FDocumentTitle(document?.title ?? '')}”?`}
+      description="O documento sairá da lista “Compartilhados comigo”. O dono pode convidar você novamente."
+      confirmLabel="Remover acesso"
       pending={leaveDocument.isPending}
       onConfirm={confirm}
       onClose={onClose}
